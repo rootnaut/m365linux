@@ -357,12 +357,16 @@ def test_certificate_errors_always_rejected(engine):
 
 
 def test_security_key_request_goes_to_dialog_or_is_cancelled(engine):
-    e, _, events = engine
+    e, policy, events = engine
     req = Fake()
     e._on_webauthn(1, req)  # no dialog wired → cancel
     assert req.calls == ["cancel"] and events.prompts == 1
     seen = []
     e.webauthn_handler = lambda page, r: seen.append(page)
+    hidden = Fake()
+    e._on_webauthn(2, hidden)  # page may not show dialogs (hidden / helper page) → cancel (security review)
+    assert hidden.calls == ["cancel"] and seen == []
+    policy.dialogs = True
     e._on_webauthn(2, Fake())
     e.webauthn_handler = lambda page, r: 1 / 0
     bad = Fake()

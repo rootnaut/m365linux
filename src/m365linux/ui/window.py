@@ -8,6 +8,7 @@ Keyboard: Ctrl+1…7 switch apps, Ctrl+, settings, Ctrl+Q quit. Every control ha
 
 from __future__ import annotations
 
+import html
 import logging
 from collections.abc import Callable
 
@@ -426,7 +427,8 @@ class MainWindow(QMainWindow):
     def show_message(self, m: UserMessage, action: Callable[[], None] | None = None) -> None:
         self.bar.show_message(m, action)
         if not self.isVisible() and self.tray.isVisible():
-            self.tray.showMessage(m.title, m.what)
+            # Message parameters can come from web content (file or host names): plain text only.
+            self.tray.showMessage(html.escape(m.title[:120]), html.escape(m.what[:400]))
 
     def update_sidebar(self, vm: SidebarModel) -> None:
         """The app tabs (the port keeps its historical name)."""

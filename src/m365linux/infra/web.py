@@ -532,7 +532,9 @@ class QtEngine(QObject):
     # ------------------------------------------------------------ FN-WEB-07 security keys
     def _on_webauthn(self, page: PageId, req: QWebEngineWebAuthUxRequest) -> None:
         self._event(lambda ev: ev.security_key_prompt(True))
-        if self.webauthn_handler is None:
+        # Same gate as every other engine dialog: only a shown service page or a sign-in popup may ask for
+        # the security key; a hidden or helper page can't pop a PIN dialog (security review).
+        if self.webauthn_handler is None or not self.allow_dialog(page):
             req.cancel()
             return
         try:
