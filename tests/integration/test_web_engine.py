@@ -1,0 +1,434 @@
+"""MOD-WEB against the real Qt WebEngine and a local HTTP fixture (no Microsoft account).
+
+Run under Xvfb in CI (``-m engine``). Checks the synchronous rule end to end: the engine asks
+MOD-POLC (here a recording fake), and only ALLOW navigations commit.
+"""
+
+from __future__ import annotations
+
+import http.server
+import threading
+
+import pytest
+
+pytest.importorskip("PySide6.QtWebEngineCore")
+
+from m365linux.domain.types import (
+    FrameKind,
+    LoadResult,
+    NavDecisionKind,
+    NavType,
+    PageKind,
+    PermDecisionKind,
+    ServiceId,
+    WindowDecisionKind,
+)
+
+pytestmark = pytest.mark.engine
+
+PAGES = {
+    "/allowed": b"<html><body><a id='l' href='/allowed2'>x</a></body></html>",
+    "/allowed2": b"<html><body>two</body></html>",
+    "/blocked": b"<html><body>must never show</body></html>",
+}
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = PAGES.get(self.path.split("?")[0], b"nope")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+class FakePolicy:
+    def __init__(self):
+        self.navs = []
+        self.windows = []
+
+    def decide_navigation(self, page, ev):
+        self.navs.append(ev)
+        return NavDecisionKind.ALLOW if "/allowed" in ev.url else NavDecisionKind.BLOCK
+
+    window = WindowDecisionKind.BLOCK
+    admit = False
+    dialogs = False
+    engine = None  # set by tests that open popups
+
+    def decide_new_window(self, page, ev):
+        self.windows.append(ev)
+        return self.window
+
+    def open_popup(self, opener):
+        return self.engine.create_popup_page(opener) if self.engine else None
+
+    def decide_permission(self, page, rid, origin, ptype):
+        return PermDecisionKind.DENY
+
+    screen = PermDecisionKind.ASK
+
+    def withdraw_ask(self, rid):
+        pass
+
+    def decide_screen_share(self, page, origin):
+        return self.screen
+
+    def screen_share_answered(self, page, origin, chosen):
+        self.windows.append(("screen", chosen))
+
+    def decide_certificate(self, page, host):
+        return False
+
+    def admit_download(self, page, rid):
+        return self.admit
+
+    def allow_engine_dialog(self, page):
+        return self.dialogs
+
+
+class FakeEvents:
+    def __init__(self):
+        self.commits, self.loads, self.renderers, self.staged = [], [], [], []
+
+    def page_committed(self, page, ev):
+        self.commits.append(ev.url)
+
+    def load_finished(self, page, result):
+        self.loads.append(result)
+
+    def renderer_started(self, page, pid, start):
+        self.renderers.append((pid, start))
+
+    def page_closed(self, page):
+        pass
+
+    def download_staged(self, *a):
+        self.staged.append(a)
+
+    def notification_clicked(self, s):
+        pass
+
+    prompts = 0
+
+    def security_key_prompt(self, shown):
+        self.prompts += 1
+
+
+@pytest.fixture
+def engine(qapp, tmp_path):
+    from m365linux.infra.platform import LinuxPlatform
+    from m365linux.infra.web import QtEngine
+
+    plat = LinuxPlatform({}, lambda: "offscreen", lambda: "6.12", lambda: False, "x")
+    e = QtEngine(str(tmp_path / "p"), str(tmp_path / "c"), str(tmp_path / "s"), plat.start_time, lambda *a: False,
+                 profile_name=f"test-{tmp_path.name}")  # fmt: skip
+    policy, events = FakePolicy(), FakeEvents()
+    e.bind(policy, events)
+    yield e, policy, events
+    for pid in list(e._pages):
+        e.close_page(pid)
+
+
+def test_own_load_is_typed_and_commits(qtbot, engine, server):
+    e, policy, events = engine
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    e.load(pid, server + "/allowed")
+    qtbot.waitUntil(lambda: LoadResult.OK in events.loads, timeout=15000)
+    first = policy.navs[0]
+    assert first.nav_type is NavType.TYPED and first.frame is FrameKind.MAIN and not first.user_initiated
+    assert events.commits and events.commits[-1].endswith("/allowed")
+    assert events.renderers and events.renderers[0][1] > 0  # start time read from /proc
+
+
+def test_script_navigation_is_not_typed_and_block_never_commits(qtbot, engine, server):
+    e, policy, events = engine
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    e.load(pid, server + "/allowed")
+    qtbot.waitUntil(lambda: LoadResult.OK in events.loads, timeout=15000)
+    e.qpage(pid).runJavaScript(f"location.href = '{server}/blocked'")
+    qtbot.waitUntil(lambda: any("/blocked" in n.url for n in policy.navs), timeout=10000)
+    nav = next(n for n in policy.navs if "/blocked" in n.url)
+    assert nav.nav_type is not NavType.TYPED and not nav.user_initiated
+    qtbot.wait(500)
+    assert not any("/blocked" in c for c in events.commits)
+    assert e.qpage(pid).url().path() == "/allowed"
+
+
+def test_window_open_goes_to_policy_and_is_blocked(qtbot, engine, server):
+    e, policy, events = engine
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    e.load(pid, server + "/allowed")
+    qtbot.waitUntil(lambda: LoadResult.OK in events.loads, timeout=15000)
+    before = len(e._pages)
+    e.qpage(pid).runJavaScript(f"window.open('{server}/allowed2')")
+    qtbot.waitUntil(lambda: bool(policy.windows), timeout=10000)
+    assert policy.windows[0].user_initiated is False and len(e._pages) == before
+
+
+def test_blank_check_page_reports_renderer(qtbot, engine):
+    e, _policy, events = engine
+    pid = e.create_page(PageKind.BLANK_CHECK, None)
+    e.load(pid, "about:blank")
+    qtbot.waitUntil(lambda: bool(events.renderers), timeout=15000)
+    assert len(events.renderers) == 1
+
+
+def test_profile_is_hardened(engine):
+    from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
+
+    e, *_ = engine
+    p = e.profile
+    assert p.persistentPermissionsPolicy() is QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime
+    assert not p.isOffTheRecord()
+    s = p.settings()
+    A = QWebEngineSettings.WebAttribute
+    assert not s.testAttribute(A.PluginsEnabled) and not s.testAttribute(A.ErrorPageEnabled)
+    assert not s.testAttribute(A.LocalContentCanAccessFileUrls)
+
+
+def _share(qtbot, e, server, pick):
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    titles = []
+    e.qpage(pid).titleChanged.connect(titles.append)
+    e.media_picker = pick
+    loaded = []
+    e.qpage(pid).loadFinished.connect(loaded.append)
+    e.load(pid, server + "/allowed")
+    qtbot.waitUntil(lambda: bool(loaded), timeout=15000)
+    e.qpage(pid).runJavaScript(
+        "navigator.mediaDevices.getDisplayMedia({video:true})"
+        ".then(s=>document.title='OK '+s.getVideoTracks().length).catch(e=>document.title='ERR '+e.name)"
+    )
+    qtbot.waitUntil(lambda: any(t.startswith(("OK", "ERR")) for t in titles), timeout=15000)
+    return next(t for t in titles if t.startswith(("OK", "ERR")))
+
+
+def test_screen_share_picked_screen_is_granted_once(qtbot, engine, server):
+    e, policy, _ = engine
+
+    def pick(page, req, host, done):
+        done(True)
+        req.selectScreen(req.screensModel().index(0, 0))
+
+    assert _share(qtbot, e, server, pick) == "OK 1"
+    assert ("screen", True) in policy.windows and e._screen_tokens == {}  # token consumed
+
+
+def test_screen_share_cancel_is_refused(qtbot, engine, server):
+    e, _policy, _ = engine
+
+    def pick(page, req, host, done):
+        req.cancel()
+        done(False)
+
+    assert _share(qtbot, e, server, pick).startswith("ERR")
+
+
+def test_screen_share_denied_by_policy_never_opens_picker(qtbot, engine, server):
+    e, policy, _ = engine
+    policy.screen = PermDecisionKind.DENY
+    opened = []
+    assert _share(qtbot, e, server, lambda *a: opened.append(a)).startswith("ERR") and opened == []
+
+
+def test_picker_without_selection_gets_no_permission(qtbot, engine, server):
+    """A picker that reports 'chosen' for another origin leaves no usable token → denied."""
+    e, _policy, _ = engine
+
+    def pick(page, req, host, done):
+        req.selectScreen(req.screensModel().index(0, 0))
+        e._screen_tokens[page] = ("https://evil.example", 0.0)  # wrong origin, stale
+
+    assert _share(qtbot, e, server, pick).startswith("ERR")
+
+
+# ---------------------------------------------------------------- remaining MOD-WEB handlers (D-087 catalogue gaps)
+class Fake:
+    """A stand-in for a Qt request object: records method calls, returns given values."""
+
+    def __init__(self, **ret):
+        self.calls, self._ret = [], ret
+
+    def __getattr__(self, name):
+        def m(*a):
+            self.calls.append(name)
+            v = self._ret.get(name)
+            return v() if callable(v) else v
+
+        return m
+
+
+def _loaded(qtbot, e, server, path="/allowed", kind=PageKind.SERVICE, service=ServiceId.TEAMS):
+    pid = e.create_page(kind, service)
+    done = []
+    e.qpage(pid).loadFinished.connect(done.append)
+    e.load(pid, server + path)
+    qtbot.waitUntil(lambda: bool(done), timeout=15000)
+    return pid
+
+
+def test_engine_dialogs_and_file_choosers_need_policy(qtbot, engine):
+    from PySide6.QtCore import QUrl
+
+    e, _policy, _ = engine
+    page = e.qpage(e.create_page(PageKind.SERVICE, ServiceId.TEAMS))
+    assert page.javaScriptConfirm(QUrl("https://x"), "sure?") is False
+    assert page.javaScriptPrompt(QUrl("https://x"), "name?", "d") == (False, "")
+    assert page.javaScriptAlert(QUrl("https://x"), "hi") is None  # dropped without a dialog
+    assert page.chooseFiles(None, [], []) == []
+    assert page.javaScriptConsoleMessage(None, "secret", 1, "src") is None  # never logged
+    assert e.allow_dialog(999) is False
+
+
+def test_popup_opens_only_through_policy(qtbot, engine, server):
+    e, policy, _ = engine
+    policy.window, policy.engine = WindowDecisionKind.OPEN_POPUP, e
+    pid = _loaded(qtbot, e, server)
+    e.qpage(pid).runJavaScript(f"window.open('{server}/allowed2')")
+    qtbot.waitUntil(lambda: any(m.kind is PageKind.POPUP for m in e._meta.values()), timeout=10000)
+    popup = next(p for p, m in e._meta.items() if m.kind is PageKind.POPUP)
+    assert e._meta[popup].service is ServiceId.TEAMS
+
+
+def test_download_admitted_is_staged_in_its_own_folder(qtbot, engine, server, tmp_path):
+    from PySide6.QtCore import QUrl
+
+    e, policy, events = engine
+    policy.admit = True
+    pid = _loaded(qtbot, e, server)
+    e.qpage(pid).download(QUrl(server + "/allowed2"), "report.pdf")
+    qtbot.waitUntil(lambda: bool(events.staged), timeout=15000)
+    rid, path, name = events.staged[0]
+    assert path == str(tmp_path / "s" / str(rid) / "download") and name
+    assert (tmp_path / "s" / str(rid) / "download").read_bytes().startswith(b"<html>")
+
+
+def test_download_refused_never_touches_disk(qtbot, engine, server, tmp_path):
+    from PySide6.QtCore import QUrl
+
+    e, _policy, events = engine
+    pid = _loaded(qtbot, e, server)
+    e.qpage(pid).download(QUrl(server + "/allowed2"), "x.pdf")
+    qtbot.wait(1500)
+    assert events.staged == [] and not any((tmp_path / "s").glob("*/download"))
+    d = Fake()
+    e._downloads[77] = d
+    e.cancel_download(77)
+    assert d.calls == ["cancel"] and 77 not in e._downloads
+
+
+def test_lifecycle_renderer_crash_version_and_shutdown(qtbot, engine, server):
+    from PySide6.QtWebEngineCore import QWebEnginePage
+
+    e, _, events = engine
+    pid = _loaded(qtbot, e, server)
+    e.set_lifecycle(pid, True)
+    assert e.qpage(pid).lifecycleState() is QWebEnginePage.LifecycleState.Discarded
+    e._on_renderer_gone(pid, QWebEnginePage.RenderProcessTerminationStatus.CrashedTerminationStatus)
+    assert events.loads[-1] is LoadResult.OTHER_ERROR
+    assert e.engine_version().startswith("6.")
+    closing = []
+    e.on_page_closing = closing.append
+    e.shutdown()
+    assert e._pages == {} and closing == [pid]
+
+
+def test_certificate_errors_always_rejected(engine):
+    from PySide6.QtCore import QUrl
+
+    e, *_ = engine
+    err = Fake(url=QUrl("https://expired.example"))
+    e._on_certificate(1, err)
+    assert err.calls == ["url", "rejectCertificate"]
+
+
+def test_security_key_request_goes_to_dialog_or_is_cancelled(engine):
+    e, _, events = engine
+    req = Fake()
+    e._on_webauthn(1, req)  # no dialog wired → cancel
+    assert req.calls == ["cancel"] and events.prompts == 1
+    seen = []
+    e.webauthn_handler = lambda page, r: seen.append(page)
+    e._on_webauthn(2, Fake())
+    e.webauthn_handler = lambda page, r: 1 / 0
+    bad = Fake()
+    e._on_webauthn(3, bad)
+    assert seen == [2] and bad.calls == ["cancel"]
+
+
+def test_fullscreen_filesystem_and_screen_permission_without_choice(engine):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtWebEngineCore import QWebEnginePermission
+
+    e, _policy, _ = engine
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    enter, leave = Fake(toggleOn=True), Fake(toggleOn=False)
+    e._on_fullscreen(pid, enter)
+    e._on_fullscreen(pid, leave)
+    assert "reject" in enter.calls and "accept" in leave.calls  # entering needs a shown page
+    fs = Fake()
+    e._on_fs_access(fs)
+    assert fs.calls == ["reject"]
+    perm = Fake(permissionType=QWebEnginePermission.PermissionType.DesktopVideoCapture,
+                origin=QUrl("https://teams.microsoft.com"))  # fmt: skip
+    e._on_permission(pid, perm)
+    assert perm.calls[-1] == "deny"  # no picker choice → no screen
+
+
+def test_answer_permission_only_for_its_page(engine):
+    e, *_ = engine
+    ok, other = Fake(), Fake()
+    e._perms[5], e._perms[6] = (1, ok), (2, other)
+    e.answer_permission(1, 5, True)
+    e.answer_permission(9, 6, True)  # wrong page: ignored, request dropped
+    assert ok.calls == ["grant"] and other.calls == []
+    assert e._rid() < e._rid()
+
+
+def test_notifications_only_for_catalogue_services(engine):
+    from PySide6.QtCore import QUrl
+
+    e, *_ = engine
+    shown = []
+    e._notifier = lambda s, t, b: shown.append((s, t, b)) or True
+    teams = Fake(origin=QUrl("https://teams.microsoft.com"), title="Anna", message="hi")
+    evil = Fake(origin=QUrl("https://evil.example"), title="x", message="y")
+    e._present_notification(teams)
+    e._present_notification(evil)
+    assert shown == [(ServiceId.TEAMS, "Anna", "hi")] and "show" in teams.calls and "show" not in evil.calls
+
+
+def test_trace_never_contains_query_or_fragment(qtbot, engine, server, caplog):
+    import logging
+
+    e, *_ = engine
+    with caplog.at_level(logging.INFO, logger="m365linux.trace"):
+        _loaded(qtbot, e, server, path="/allowed?code=SECRET-TOKEN&client_id=abc-123#id_token=XYZ")
+    text = caplog.text
+    assert "nav page=" in text and "/allowed client_id=abc-123" in text  # public app id only (D-092)
+    assert "SECRET" not in text and "XYZ" not in text
+
+
+def test_ad_requests_are_dropped_at_network_level(engine):
+    """D-097: ad scripts/pixels in Outlook.com/Teams never leave the app."""
+    from PySide6.QtCore import QUrl
+
+    e, *_ = engine
+    ad, ok = Fake(requestUrl=QUrl("https://acdn.adnxs.com/ast.js")), Fake(requestUrl=QUrl("https://teams.live.com/v2/"))
+    e._adblock.interceptRequest(ad)
+    e._adblock.interceptRequest(ok)
+    assert "block" in ad.calls and "block" not in ok.calls
