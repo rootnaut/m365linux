@@ -1,0 +1,115 @@
+[project]
+name = "m365linux"
+version = "0.1.0.dev0"
+description = "M365 Unified Secure Workspace for Linux: Teams, Outlook, Word, Excel, PowerPoint, OneDrive, SharePoint in one locked-down window"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "PySide6==6.12.0",  # ADR-0005 / ADR-0015: pinned, newest Qt minor
+]
+
+[project.scripts]
+m365linux = "m365linux.main:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pytest-qt>=4.4",
+    "import-linter>=2.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/m365linux"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PL"]
+ignore = ["PLR0917", "SIM102", "SIM109", "PLR1714", "PLR0911", "PLR0912", "PLR0913", "PLR2004", "PLR0915", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "S311", "S103", "SIM115", "PLC0415", "E501", "E741", "PLW2901"]
+# Composition root: Qt may load only after MOD-BOOT phase 1 (D-063), and wiring needs late-bound lambdas.
+"src/m365linux/main/*.py" = ["PLC0415", "PLW0108"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["m365linux"]
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["m365linux.ui.*", "m365linux.infra.*", "m365linux.main", "m365linux.main.*"]
+disallow_untyped_calls = false
+disallow_any_generics = false
+warn_return_any = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --junitxml=reports/junit.xml"  # D-087: JUnit XML for CI
+markers = [
+    "engine: needs a real Qt WebEngine (run under Xvfb)",
+    "spike2: needs SPIKE-001 round 2 data or a real tenant (skipped by default)",
+]
+qt_api = "pyside6"
+junit_family = "xunit2"
+
+[tool.coverage.run]
+source = ["m365linux"]
+branch = true
+
+# ADR-0012: layer rules (03 §4.5)
+[tool.importlinter]
+root_package = "m365linux"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: main > (ui | infra) > app > domain"
+type = "layers"
+layers = [
+    "m365linux.main",
+    "m365linux.ui | m365linux.infra",
+    "m365linux.app",
+    "m365linux.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain core and application are pure: no Qt"
+type = "forbidden"
+source_modules = ["m365linux.domain", "m365linux.app"]
+forbidden_modules = ["PySide6", "shiboken6"]
+
+[[tool.importlinter.contracts]]
+name = "Bootstrap uses only the standard library and MOD-PATHS"
+type = "forbidden"
+source_modules = ["m365linux.boot"]
+forbidden_modules = ["m365linux.app", "m365linux.ui", "m365linux.infra", "m365linux.main", "PySide6", "shiboken6"]
+
+[[tool.importlinter.contracts]]
+name = "Only main imports bootstrap"
+type = "forbidden"
+source_modules = ["m365linux.domain", "m365linux.app", "m365linux.ui", "m365linux.infra"]
+forbidden_modules = ["m365linux.boot"]
+
+[[tool.importlinter.contracts]]
+name = "Bootstrap may import only MOD-PATHS and domain types from the core (D-063)"
+type = "forbidden"
+source_modules = ["m365linux.boot"]
+forbidden_modules = [
+    "m365linux.domain.audev", "m365linux.domain.catalogue", "m365linux.domain.dlp", "m365linux.domain.msg",
+    "m365linux.domain.nav", "m365linux.domain.perm", "m365linux.domain.signin", "m365linux.domain.tenant",
+    "m365linux.domain.url", "m365linux.domain.workspace",
+]
