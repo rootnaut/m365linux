@@ -1,0 +1,83 @@
+"""Own line icons (24 px grid, 2 px stroke) and the app logo. No Microsoft logos (D-085)."""
+
+from __future__ import annotations
+
+from functools import cache
+from importlib import resources
+
+from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+
+from m365linux.domain.types import ServiceId
+
+_PATHS: dict[str, str] = {
+    "chat": '<path d="M4 4h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>'
+    '<path d="M7 9h9M7 12h6"/>',
+    "mail": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+    "doc": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    "grid": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+    "slides": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M7 12l3-3 2 2 4-4"/>',
+    "cloud": '<path d="M7 19h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.3 4.85 4.85 0 0 0 7 19z"/>',
+    "sites": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+    "sliders": '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>'
+    '<circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+    "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    "logout": '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>',
+    "offline": '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M3 3l18 18"/>',
+}
+
+SERVICE_ICON = {
+    ServiceId.TEAMS: "chat",
+    ServiceId.OUTLOOK: "mail",
+    ServiceId.WORD: "doc",
+    ServiceId.EXCEL: "grid",
+    ServiceId.POWERPOINT: "slides",
+    ServiceId.ONEDRIVE: "cloud",
+    ServiceId.SHAREPOINT: "sites",
+}
+
+
+def svg(name: str, color: str) -> bytes:
+    body = _PATHS[name]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+        f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
+    ).encode()
+
+
+def _render(data: bytes, size: int, ratio: float = 2.0) -> QPixmap:
+    r = QSvgRenderer(QByteArray(data))
+    px = int(size * ratio)
+    img = QImage(px, px, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r.render(p, QRectF(0, 0, px, px))
+    p.end()
+    pm = QPixmap.fromImage(img)
+    pm.setDevicePixelRatio(ratio)
+    return pm
+
+
+@cache
+def icon(name: str, color: str, active_color: str | None = None, size: int = 20) -> QIcon:
+    ic = QIcon()
+    ic.addPixmap(_render(svg(name, color), size), QIcon.Mode.Normal, QIcon.State.Off)
+    ic.addPixmap(_render(svg(name, active_color or color), size), QIcon.Mode.Normal, QIcon.State.On)
+    return ic
+
+
+def logo_svg() -> bytes:
+    return resources.files("m365linux.ui").joinpath("assets/m365linux.svg").read_bytes()
+
+
+def logo_pixmap(size: int) -> QPixmap:
+    return _render(logo_svg(), size)
+
+
+def logo_icon() -> QIcon:
+    ic = QIcon()
+    for s in (16, 24, 32, 48, 64, 128, 256):
+        ic.addPixmap(_render(logo_svg(), s, 1.0))
+    return ic

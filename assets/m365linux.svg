@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>M365Linux</title>
+  <defs>
+    <linearGradient id="badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7B5CD6"/>
+      <stop offset="0.55" stop-color="#4F6BED"/>
+      <stop offset="1" stop-color="#1E9BE0"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B2D33"/>
+      <stop offset="1" stop-color="#111216"/>
+    </linearGradient>
+    <linearGradient id="belly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9ECF3"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC233"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <!-- feet -->
+  <ellipse cx="180" cy="452" rx="74" ry="30" fill="url(#orange)"/>
+  <ellipse cx="332" cy="452" rx="74" ry="30" fill="url(#orange)"/>
+  <!-- body -->
+  <path d="M256 40c-70 0-112 58-112 130 0 30-34 74-48 132-18 74 16 142 160 142s178-68 160-142c-14-58-48-102-48-132 0-72-42-130-112-130z" fill="url(#body)"/>
+  <!-- flippers -->
+  <path d="M110 300c-28 30-36 78-22 104 14-6 34-40 44-74z" fill="#1A1B20"/>
+  <path d="M402 300c28 30 36 78 22 104-14-6-34-40-44-74z" fill="#1A1B20"/>
+  <!-- belly -->
+  <ellipse cx="256" cy="318" rx="112" ry="124" fill="url(#belly)"/>
+  <!-- face -->
+  <ellipse cx="256" cy="150" rx="78" ry="70" fill="url(#belly)"/>
+  <ellipse cx="226" cy="138" rx="17" ry="22" fill="#FFFFFF" stroke="#111216" stroke-width="3"/>
+  <ellipse cx="286" cy="138" rx="17" ry="22" fill="#FFFFFF" stroke="#111216" stroke-width="3"/>
+  <circle cx="231" cy="143" r="9" fill="#111216"/>
+  <circle cx="281" cy="143" r="9" fill="#111216"/>
+  <circle cx="234" cy="139" r="3" fill="#FFFFFF"/>
+  <circle cx="284" cy="139" r="3" fill="#FFFFFF"/>
+  <path d="M220 176c12-14 60-14 72 0-8 22-26 32-36 32s-28-10-36-32z" fill="url(#orange)"/>
+  <!-- badge: our own emblem (app window with tabs + check), not a Microsoft logo -->
+  <g transform="translate(256 322)">
+    <rect x="-78" y="-74" width="156" height="148" rx="34" fill="url(#badge)"/>
+    <rect x="-50" y="-40" width="100" height="80" rx="12" fill="none" stroke="#FFFFFF" stroke-width="10"/>
+    <path d="M-50 -18h100" stroke="#FFFFFF" stroke-width="10"/>
+    <circle cx="-32" cy="-29" r="5" fill="#FFFFFF"/>
+    <circle cx="-16" cy="-29" r="5" fill="#FFFFFF"/>
+    <path d="M-22 12l16 16 30-32" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

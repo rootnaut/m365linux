@@ -1,0 +1,546 @@
+"""MOD-UI — shell UI (FN-UI-01…06); implements ViewPort (P-04). Redesigned per D-086.
+
+Top tab bar (fixed, or auto-hide: hover the top edge or press F10), Fluent-style flat theme from
+``theme.py``, own icons. No address bar, no back/forward: the window only shows pages the core created.
+Popups stay hidden until MOD-POLC says a sign-in page committed and show their host in the title.
+Keyboard: Ctrl+1…7 switch apps, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QEnterEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtWebEngineCore import QWebEnginePage
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QPushButton,
+    QSizePolicy,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from m365linux.app.ports import UserCommandPort
+from m365linux.app.types import PageId, SidebarModel
+from m365linux.domain import catalogue as cat
+from m365linux.domain import workspace as ws_domain
+from m365linux.domain.msg import message
+from m365linux.domain.types import (
+    MessageKey,
+    RememberedPermissions,
+    ServiceId,
+    Settings,
+    UserMessage,
+)
+from m365linux.ui import icons
+from m365linux.ui.dialogs import PermissionsDialog, SettingsDialog, label, primary_button
+from m365linux.ui.theme import ANIM_MS, LIGHT, Tokens, palette, stylesheet
+
+log = logging.getLogger(__name__)
+
+APP_NAME = "M365Linux"
+DISCLAIMER = (
+    "Unofficial app, not affiliated with Microsoft. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, "
+    "OneDrive and SharePoint are trademarks of the Microsoft group of companies."
+)
+HIDE_DELAY_MS = 700
+
+
+# ---------------------------------------------------------------- message bar
+class MessageBar(QFrame):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("MessageBar")
+        self.setAccessibleName("Message")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(16, 8, 12, 8)
+        self._title = label(bold=True, wrap=False)
+        self._text = label()
+        self._action = QPushButton()
+        close = QPushButton("Dismiss")
+        close.setAccessibleName("Dismiss message")
+        close.clicked.connect(self.hide)
+        lay.addWidget(self._title)
+        lay.addWidget(self._text, 1)
+        lay.addWidget(self._action)
+        lay.addWidget(close)
+        self._fn: Callable[[], None] | None = None
+        self._action.clicked.connect(self._run)
+        self.hide()
+
+    def show_message(self, m: UserMessage, action: Callable[[], None] | None) -> None:
+        self._title.setText(m.title)
+        self._text.setText(f"{m.what} {m.why} {m.action}")
+        self._fn = action
+        self._action.setText("Try again")
+        self._action.setVisible(action is not None)
+        self.show()
+
+    def _run(self) -> None:
+        fn, self._fn = self._fn, None
+        self.hide()
+        if fn is not None:
+            fn()
+
+
+# ---------------------------------------------------------------- popup windows
+class PopupWindow(QWidget):
+    """A sign-in popup: shown only after a sign-in page committed; host in the title (FR-F7-12)."""
+
+    def __init__(self, page: QWebEnginePage, host: str, on_closed: Callable[[], None], style: str = "") -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self._on_closed = on_closed
+        self._closing_by_app = False
+        self.setWindowTitle(f"{host} — {APP_NAME}")
+        self.setAccessibleName(f"Window for {host}")
+        self.setStyleSheet(style)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        bar = label(f"Page from {host}", wrap=False, role="muted")
+        bar.setContentsMargins(12, 6, 12, 6)
+        lay.addWidget(bar)
+        self.view = QWebEngineView(self)
+        self.view.setPage(page)
+        lay.addWidget(self.view)
+        self.resize(520, 680)
+
+    def close_by_app(self) -> None:
+        self._closing_by_app = True
+        self.close()
+
+    def closeEvent(self, e: QCloseEvent) -> None:
+        if not self._closing_by_app:
+            self._on_closed()
+        super().closeEvent(e)
+
+
+# ---------------------------------------------------------------- top bar
+class RevealStrip(QWidget):
+    """Thin strip at the top edge in auto-hide mode: pointing at it reveals the tab bar."""
+
+    def __init__(self, on_enter: Callable[[], None]) -> None:
+        super().__init__()
+        self.setObjectName("RevealStrip")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setFixedHeight(5)
+        self.setAccessibleName("Show app tabs")
+        self.setToolTip("Show app tabs (F10)")
+        self._on_enter = on_enter
+
+    def enterEvent(self, e: QEnterEvent) -> None:
+        self._on_enter()
+        super().enterEvent(e)
+
+
+class TopBar(QFrame):
+    def __init__(self, on_enter: Callable[[], None], on_leave: Callable[[], None]) -> None:
+        super().__init__()
+        self.setObjectName("TopBar")
+        self.setAccessibleName("App tabs")
+        self._on_enter = on_enter
+        self._on_leave = on_leave
+        self.lay = QHBoxLayout(self)
+        self.lay.setContentsMargins(12, 0, 8, 0)
+        self.lay.setSpacing(4)
+        self.logo = QLabel()
+        self.logo.setFixedSize(28, 28)
+        self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.logo.setAccessibleName(APP_NAME)
+        self.lay.addWidget(self.logo)
+        self.brand = label(APP_NAME, wrap=False, role="brand")
+        self.lay.addWidget(self.brand)
+        self.lay.addSpacing(16)
+        self.tabs = QHBoxLayout()
+        self.tabs.setSpacing(2)
+        self.lay.addLayout(self.tabs)
+        self.lay.addStretch(1)
+
+    def enterEvent(self, e: QEnterEvent) -> None:
+        self._on_enter()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e: QEvent) -> None:
+        self._on_leave()
+        super().leaveEvent(e)
+
+
+def _icon_button(name: str, accessible: str, tip: str) -> QToolButton:
+    b = QToolButton()
+    b.setObjectName("IconButton")
+    b.setAccessibleName(accessible)
+    b.setToolTip(tip)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.setProperty("icon_name", name)
+    return b
+
+
+# ---------------------------------------------------------------- main window
+class MainWindow(QMainWindow):
+    def __init__(
+        self,
+        commands: UserCommandPort,
+        page_lookup: Callable[[PageId], QWebEnginePage | None],
+        on_popup_closed: Callable[[PageId], None],
+        icon: QIcon,
+        remembered: Callable[[], RememberedPermissions] = RememberedPermissions,
+        settings: Callable[[], Settings] = Settings,
+        tokens: Tokens = LIGHT,
+        animate: bool = True,
+    ) -> None:
+        super().__init__()
+        self._cmd = commands
+        self._lookup = page_lookup
+        self._on_popup_closed = on_popup_closed
+        self._remembered = remembered
+        self._settings = settings
+        self._animate = animate
+        self._views: dict[ServiceId, tuple[PageId, QWebEngineView]] = {}
+        self._popups: dict[PageId, PopupWindow] = {}
+        self._quitting = False
+        self._autohide = False
+        self._vm: SidebarModel | None = None
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(icon)
+        self.resize(1280, 820)
+
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.strip = RevealStrip(self.reveal_tabs)
+        self.strip.hide()
+        outer.addWidget(self.strip)
+        self.topbar = TopBar(self._cancel_hide, self._schedule_hide)
+        outer.addWidget(self.topbar)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self._buttons: list[tuple[ServiceId, QToolButton]] = []
+        self._perms = _icon_button("shield", "Manage remembered permissions", "Permissions")
+        self._settings_btn = _icon_button("sliders", "Open settings", "Settings (Ctrl+,)")
+        self._signout = _icon_button("logout", "Sign out and delete local data", "Sign out")
+        self._perms.clicked.connect(self.open_permissions)
+        self._settings_btn.clicked.connect(self.open_settings)
+        self._signout.clicked.connect(self._cmd.sign_out)
+        self._signout.setEnabled(False)
+        for b in (self._perms, self._settings_btn, self._signout):
+            self.topbar.lay.addWidget(b)
+        self.bar = MessageBar()
+        outer.addWidget(self.bar)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+        self.welcome = self._make_welcome()
+        self.offline, self._offline_text, self._offline_retry = self._make_offline()
+        self._offline_service: ServiceId | None = None
+        self._offline_retry.clicked.connect(self._retry_offline)
+        self.stack.addWidget(self.welcome)
+        self.stack.addWidget(self.offline)
+        self.setCentralWidget(root)
+
+        self._anim = QPropertyAnimation(self.topbar, b"maximumHeight", self)
+        self._anim.setDuration(ANIM_MS if animate else 0)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.setInterval(HIDE_DELAY_MS)
+        self._hide_timer.timeout.connect(self._collapse_if_idle)
+
+        self.tray = QSystemTrayIcon(icon, self)
+        menu = QMenu()
+        for text, fn in (("Show", self._cmd.show_window), ("Sign out", self._cmd.sign_out), ("Quit", self._cmd.quit)):
+            act = QAction(text, menu)
+            act.triggered.connect(fn)
+            menu.addAction(act)
+        self._tray_menu = menu
+        self.tray.setContextMenu(menu)
+        self.tray.setToolTip(APP_NAME)
+        self.tray.activated.connect(lambda reason: self._cmd.show_window())
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray.show()
+
+        QShortcut(QKeySequence("Ctrl+Q"), self, self._cmd.quit)
+        QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
+        for i in range(1, 8):
+            QShortcut(QKeySequence(f"Ctrl+{i}"), self, lambda i=i: self._select_nth(i - 1))
+        # F10, not Alt: catching a bare Alt needs an app-wide Python event filter, which crashes
+        # PySide6 6.12 as soon as a web view appears [Verified 2026-11-28, D-090].
+        QShortcut(QKeySequence("F10"), self, self._reveal_briefly, context=Qt.ShortcutContext.ApplicationShortcut)
+        self.apply_theme(tokens)
+
+    # ------------------------------------------------------------ building blocks
+    def _card(self) -> tuple[QWidget, QVBoxLayout]:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.addStretch(1)
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setMaximumWidth(560)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(40, 36, 40, 36)
+        lay.setSpacing(12)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(card, 4)
+        row.addStretch(1)
+        outer.addLayout(row)
+        outer.addStretch(2)
+        return page, lay
+
+    def _make_welcome(self) -> QWidget:
+        page, lay = self._card()
+        self._welcome_logo = QLabel()
+        self._welcome_logo.setPixmap(icons.logo_pixmap(112))
+        self._welcome_logo.setAccessibleName(f"{APP_NAME} logo")
+        lay.addWidget(self._welcome_logo, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = label(APP_NAME, role="title")
+        title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(title)
+        lbl = label("Teams, Outlook and Office in one window.", role="muted")
+        lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(lbl)
+        btn = primary_button("Sign in")
+        btn.setAccessibleName("Sign in with your work or school account")
+        btn.setMinimumWidth(180)
+        btn.clicked.connect(self._cmd.sign_in)
+        lay.addSpacing(8)
+        lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        lay.addSpacing(8)
+        note = label(DISCLAIMER, role="muted")
+        note.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        f = note.font()
+        f.setPointSizeF(max(8.0, f.pointSizeF() * 0.85))
+        note.setFont(f)
+        lay.addWidget(note)
+        return page
+
+    def _make_offline(self) -> tuple[QWidget, QLabel, QPushButton]:
+        page, lay = self._card()
+        self._offline_icon = QLabel()
+        lay.addWidget(self._offline_icon, 0, Qt.AlignmentFlag.AlignHCenter)
+        text = label()
+        text.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(text)
+        retry = primary_button("Try again")
+        lay.addWidget(retry, 0, Qt.AlignmentFlag.AlignHCenter)
+        return page, text, retry
+
+    # ------------------------------------------------------------ theme
+    def apply_theme(self, t: Tokens) -> None:
+        self._tokens = t
+        QApplication.setPalette(palette(t))  # app-wide: dialogs are separate windows and don't inherit
+        self.setPalette(palette(t))
+        self.setStyleSheet(stylesheet(t))
+        self.topbar.logo.setPixmap(icons.logo_pixmap(22))
+        plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
+        self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
+        self._welcome_logo.setStyleSheet(plate % (68, 12))
+        for b in (self._perms, self._settings_btn, self._signout):
+            b.setIcon(icons.icon(str(b.property("icon_name")), t.bar_text))
+        self._offline_icon.setPixmap(icons.icon("offline", t.muted, size=48).pixmap(48, 48))
+        for popup in self._popups.values():
+            popup.setPalette(palette(t))
+            popup.setStyleSheet(stylesheet(t))
+        if self._vm is not None:
+            vm, self._vm = self._vm, None  # force the rebuild with the new colours
+            self.update_sidebar(vm)
+
+    # ------------------------------------------------------------ tab bar mode (D-086)
+    def set_tab_bar(self, mode: str) -> None:
+        self._autohide = mode == "autohide"
+        self.strip.setVisible(self._autohide)
+        self._anim.stop()
+        if self._autohide:
+            self.topbar.setMaximumHeight(0)
+        else:
+            self.topbar.setMaximumHeight(16777215)
+
+    def reveal_tabs(self) -> None:
+        if not self._autohide:
+            return
+        self._hide_timer.stop()
+        self._animate_to(self.topbar.sizeHint().height())
+
+    def _schedule_hide(self) -> None:
+        if self._autohide:
+            self._hide_timer.start()
+
+    def _cancel_hide(self) -> None:
+        self._hide_timer.stop()
+
+    def _collapse_if_idle(self) -> None:
+        if self._autohide and not self.topbar.underMouse() and not self.strip.underMouse():
+            self._animate_to(0)
+
+    def _animate_to(self, h: int) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self.topbar.maximumHeight() if self.topbar.maximumHeight() < 10000 else h)
+        self._anim.setEndValue(h)
+        self._anim.start()
+
+    def _reveal_briefly(self) -> None:
+        if self._autohide:
+            self.reveal_tabs()
+            self._hide_timer.start(2000)
+
+    # ------------------------------------------------------------ ViewPort
+    def show_service(self, s: ServiceId, page: PageId) -> None:
+        qpage = self._lookup(page)
+        if qpage is None:
+            return
+        held = self._views.get(s)
+        if held is None or held[0] != page:
+            if held is not None:
+                self._drop_view(s)
+            view = QWebEngineView(self.stack)
+            view.setPage(qpage)
+            view.setAccessibleName(cat.get_service(s).name)
+            self.stack.addWidget(view)
+            self._views[s] = (page, view)
+        self.stack.setCurrentWidget(self._views[s][1])
+        self.setWindowTitle(f"{cat.get_service(s).name} — {APP_NAME}")
+        for svc, b in self._buttons:
+            if svc is s:
+                b.setChecked(True)
+
+    def show_welcome(self) -> None:
+        self.stack.setCurrentWidget(self.welcome)
+        self.setWindowTitle(APP_NAME)
+
+    def show_offline(self, s: ServiceId) -> None:
+        m = message(MessageKey.OFFLINE, service=cat.get_service(s).name)
+        self._offline_text.setText(f"{m.what}\n{m.why}\n{m.action}")
+        self._offline_service = s
+        self.stack.setCurrentWidget(self.offline)
+
+    def show_message(self, m: UserMessage, action: Callable[[], None] | None = None) -> None:
+        self.bar.show_message(m, action)
+        if not self.isVisible() and self.tray.isVisible():
+            self.tray.showMessage(m.title, m.what)
+
+    def update_sidebar(self, vm: SidebarModel) -> None:
+        """The app tabs (the port keeps its historical name)."""
+        if vm == self._vm and self._buttons:
+            return  # called on every load/commit; rebuilding unchanged tabs only cost time and flicker
+        self._vm = vm
+        t = self._tokens
+        for _, b in self._buttons:
+            self._group.removeButton(b)
+            b.deleteLater()
+        self._buttons = []
+        for i, item in enumerate(vm.items):
+            b = QToolButton()
+            b.setObjectName("Tab")
+            b.setText(item.name)
+            name = "offline" if item.offline else icons.SERVICE_ICON.get(item.service, "doc")
+            b.setIcon(icons.icon(name, t.bar_muted, t.bar_text))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setCheckable(True)
+            b.setChecked(item.active)
+            b.setEnabled(item.enabled)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            state = ", offline" if item.offline else "" if item.enabled else ", needs your organisation first"
+            b.setAccessibleName(f"{item.name}{state} (Ctrl+{i + 1})")
+            b.setToolTip(f"{item.name}{state} — Ctrl+{i + 1}")
+            b.clicked.connect(lambda _c=False, s=item.service: self._cmd.select_service(s))
+            self._group.addButton(b)
+            self.topbar.tabs.addWidget(b)
+            self._buttons.append((item.service, b))
+        self._signout.setEnabled(vm.signed_in)
+
+    def show_popup(self, page: PageId, host: str) -> None:
+        qpage = self._lookup(page)
+        if qpage is None or page in self._popups:
+            return
+        w = PopupWindow(qpage, host, lambda: self._popup_closed_by_user(page), stylesheet(self._tokens))
+        self._popups[page] = w
+        w.show()
+        w.raise_()
+
+    def bring_to_front(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def start_hidden(self) -> None:
+        if self.tray.isVisible():
+            self.hide()
+        else:
+            self.showMinimized()
+
+    def quit(self, code: int) -> None:
+        self._quitting = True
+        QTimer.singleShot(0, lambda: QApplication.exit(code))
+
+    # ------------------------------------------------------------ dialogs
+    def open_permissions(self) -> None:
+        d = PermissionsDialog(self, self._remembered, self._cmd.revoke_permission)
+        d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        d.open()
+
+    def open_settings(self) -> None:
+        def save(new: Settings) -> None:
+            self._cmd.apply_settings(ws_domain.settings_to_raw(new))
+            self.set_tab_bar(new.tab_bar)
+
+        d = SettingsDialog(self, self._settings(), save)
+        d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        d.open()
+
+    # ------------------------------------------------------------ engine → UI (direct link)
+    def detach_page(self, page: PageId) -> None:
+        """Called by MOD-WEB before a page is deleted: no view may keep it."""
+        for s, (pid, _) in list(self._views.items()):
+            if pid == page:
+                self._drop_view(s)
+        popup = self._popups.pop(page, None)
+        if popup is not None:
+            popup.view.setPage(None)  # type: ignore[arg-type]
+            popup.close_by_app()
+            popup.deleteLater()
+
+    def _drop_view(self, s: ServiceId) -> None:
+        held = self._views.pop(s, None)
+        if held is None:
+            return
+        view = held[1]
+        if self.stack.currentWidget() is view:
+            self.stack.setCurrentWidget(self.welcome)
+        self.stack.removeWidget(view)
+        view.setPage(None)  # type: ignore[arg-type]
+        view.deleteLater()
+
+    def _popup_closed_by_user(self, page: PageId) -> None:
+        if self._popups.pop(page, None) is not None:
+            self._on_popup_closed(page)
+
+    # ------------------------------------------------------------ internals
+    def _select_nth(self, n: int) -> None:
+        if 0 <= n < len(self._buttons):
+            self._cmd.select_service(self._buttons[n][0])
+
+    def _retry_offline(self) -> None:
+        if self._offline_service is not None:
+            self._cmd.retry(self._offline_service)
+
+    def closeEvent(self, e: QCloseEvent) -> None:
+        if self._quitting or not self.tray.isVisible():
+            if not self._quitting:
+                e.ignore()
+                self._cmd.quit()
+                return
+            e.accept()
+            return
+        e.ignore()  # keep running in the tray for calls and notifications (FR-F9-04)
+        self.hide()
