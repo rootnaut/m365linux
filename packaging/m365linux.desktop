@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=M365Linux
+GenericName=Workspace for Microsoft 365 (unofficial)
+Comment=Teams, Outlook and Office in one secure window. Not affiliated with Microsoft.
+Exec=m365linux %u
+Icon=m365linux
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=Teams;Outlook;Office;Microsoft 365;Word;Excel;PowerPoint;OneDrive;meeting;
+MimeType=x-scheme-handler/msteams;
+StartupWMClass=m365linux
