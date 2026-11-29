@@ -1,0 +1,29 @@
+# Python / build
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+reports/
+
+# AI assistant and developer tooling — never published
+graphify-out/
+tools/
+
+# Docs: only the application architecture is public
+docs/*
+!docs/03-system-architecture.md
+!docs/04-security-architecture.md
+!docs/decisions/
+!docs/screenshots/
+
+# Never commit traces, profiles or local notes
+traces/
+*.log
+notes/
