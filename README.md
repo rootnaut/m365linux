@@ -23,30 +23,53 @@ and SharePoint in one locked-down window, for work/school and personal Microsoft
 
 Status: **alpha**. Screen sharing works on X11 only (the Qt build from PyPI has no PipeWire).
 
-## Run from source
+## Install
+
+M365Linux will be published as a ready-to-install package — no Python or terminal needed:
+
+| Where | Status |
+|---|---|
+| **Snap Store** / **Ubuntu App Center** — `sudo snap install m365linux` | coming soon |
+| Other distributions (Flathub, .deb/.rpm) | planned |
+
+After installing, open **M365Linux** from your applications menu and sign in with your Microsoft account.
+Teams meeting links (`msteams:`) open in the app automatically.
+
+Useful commands once installed:
+
+```sh
+m365linux --check   # check whether your system supports everything (sandbox, screen sharing, security keys)
+m365linux --trace   # diagnostics for bug reports: shows what was allowed/blocked (no tokens, nothing saved)
+```
+
+## For developers: build and test from source
 
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and a Linux desktop (X11 or Wayland).
 
 ```sh
 uv sync
-uv run m365linux          # start
-uv run m365linux --check  # check your system
-uv run m365linux --trace  # diagnostics: navigation decisions (no tokens, nothing written to disk)
-```
-
-## Tests
-
-```sh
-xvfb-run -a uv run pytest      # writes a JUnit report to reports/junit.xml
+uv run m365linux                # start
+xvfb-run -a uv run pytest       # tests (writes a JUnit report to reports/junit.xml)
 uv run ruff check . && uv run mypy && uv run lint-imports
 ```
 
 ## Architecture
 
+- **[How M365Linux works](docs/ARCHITECTURE.md)** — start here: a plain-language tour of how the app is built.
 - [System architecture](docs/03-system-architecture.md): layers (pure domain core → application coordinators →
   adapters/UI → composition root), ports and adapters, the synchronous decision rule.
 - [Security architecture](docs/04-security-architecture.md): gatekeeper, sandbox, sign-in, data handling.
 - [Architecture decision records](docs/decisions/).
+
+## Support the project
+
+M365Linux is free and open source. If it helps you, you can support its development through
+**[GitHub Sponsors](https://github.com/sponsors/sysn00b)** — GitHub takes no fee on sponsorships from
+personal accounts, so your support goes to the developer.
+
+## Credits
+
+- **[sysn00b](https://github.com/sysn00b)** — creator and maintainer.
 
 ## License
 

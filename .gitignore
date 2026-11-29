@@ -18,6 +18,7 @@ tools/
 
 # Docs: only the application architecture is public
 docs/*
+!docs/ARCHITECTURE.md
 !docs/03-system-architecture.md
 !docs/04-security-architecture.md
 !docs/decisions/
