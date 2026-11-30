@@ -85,6 +85,19 @@ class TestNewPageState:
 
 
 # ---------------------------------------------------------------- sign-in
+class TestTeamsCalendarFrame:
+    CAL = "https://outlook.office.com/hosted/calendar/teams?client=teams"
+
+    def test_clicked_calendar_frame_stays_in_teams(self):
+        # Teams' Calendar loads Outlook's hosted calendar in a frame after a click: it must not move to Outlook.
+        r = go(service_page(), self.CAL, user=True, frame=FrameKind.SUB)
+        assert r.decision.kind is ALLOW
+
+    def test_outlook_link_in_teams_main_page_still_opens_outlook(self):
+        r = go(service_page(), "https://outlook.office.com/mail/", user=True)
+        assert r.decision.kind is IN_SERVICE and r.decision.target_service is ServiceId.OUTLOOK
+
+
 class TestSignIn:
     def test_app_start_full_sequence(self):
         s = new_page_state(PageKind.SERVICE, ServiceId.TEAMS)

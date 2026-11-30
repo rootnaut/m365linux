@@ -68,17 +68,21 @@ ORG_MY_PLACEHOLDER = "{my_host}"
 # App-started ORG_LOOKUP page: Microsoft redirects a signed-in work account to <t>-my.sharepoint.com.
 ORG_LOOKUP_URL = "https://www.office.com/launch/onedrive"  # R2 (R8-2)
 
+_OUTLOOK_HOSTS = {"outlook.office.com", "outlook.cloud.microsoft", "outlook.office365.com", "outlook.live.com"}
+
 _SERVICES = {
     ServiceId.TEAMS: _svc(
         ServiceId.TEAMS, "Teams", "https://teams.microsoft.com/v2/",
         {"teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"},
-        {"statics.teams.cdn.office.net", "res.cdn.office.net"},
+        # Outlook: Teams' Calendar is Outlook's hosted calendar in a frame; a click there must stay in the frame,
+        # not move the calendar into the Outlook tab, where it fails without its Teams parent.
+        {"statics.teams.cdn.office.net", "res.cdn.office.net"} | _OUTLOOK_HOSTS,
         {"teams.microsoft.com", "teams.cloud.microsoft", "teams.live.com"}, may_suspend=False),
     ServiceId.OUTLOOK: _svc(
         ServiceId.OUTLOOK, "Outlook", "https://outlook.office.com/mail/",
-        {"outlook.office.com", "outlook.cloud.microsoft", "outlook.office365.com", "outlook.live.com"},
+        _OUTLOOK_HOSTS,
         {"res.cdn.office.net"},
-        {"outlook.office.com", "outlook.cloud.microsoft", "outlook.office365.com", "outlook.live.com"},
+        _OUTLOOK_HOSTS,
         may_suspend=False),
     ServiceId.WORD: _svc(ServiceId.WORD, "Word", "https://word.cloud.microsoft/",
                          {"word.cloud.microsoft"}, _OFFICE_SUB, set()),
