@@ -34,7 +34,7 @@ and so that nothing about you leaves your computer except your normal Microsoft 
   sign-in state), so the next sign-in starts fresh.
 
 ### No telemetry
-- Microsoft's telemetry inside the web apps is blocked, and **the app sends no data of its own**.
+- Microsoft's telemetry inside the web apps is blocked
 - The update check is **opt-in**: once a day it downloads a version number from this repository, nothing
   else, and nothing is installed automatically.
 - Crash records stay on your computer. You are shown the full text and decide whether to report it.
