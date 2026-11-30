@@ -6,6 +6,10 @@ No prior knowledge of the code is needed. Technical terms are explained the firs
 For the detailed reference, see [03-system-architecture.md](03-system-architecture.md),
 [04-security-architecture.md](04-security-architecture.md) and the [decision records](decisions/).
 
+![M365Linux architecture: composition root, presentation and adapters, application, domain core](architecture.png)
+
+The picture's source is [architecture.svg](architecture.svg).
+
 ---
 
 ## 1. The idea in one paragraph

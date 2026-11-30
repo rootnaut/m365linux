@@ -12,10 +12,11 @@
 | [ADR-0006](ADR-0006-service-catalogue-as-python-dataclasses.md) | Service Catalogue as frozen Python data classes | Accepted |
 | [ADR-0007](ADR-0007-settings-storage-qsettings.md) | Settings storage — QSettings | Accepted |
 | [ADR-0008](ADR-0008-desktop-notifications-dbus.md) | Desktop notifications via freedesktop D-Bus | Accepted |
-| [ADR-0009](ADR-0009-suspend-with-lifecycle-discarded.md) | Suspend services with lifecycle state "Discarded" | Accepted |
+| [ADR-0009](ADR-0009-suspend-with-lifecycle-discarded.md) | Suspend services with lifecycle state "Discarded" | Accepted (Word/Excel: see ADR-0016) |
 | [ADR-0010](ADR-0010-disable-engine-permission-persistence.md) | Disable the engine's own permission persistence | Accepted |
 | [ADR-0011](ADR-0011-apparmor-profile-for-sandbox.md) | Ship an AppArmor profile so the engine sandbox can start | Accepted |
 | [ADR-0012](ADR-0012-import-linter-layer-rules.md) | Enforce layer rules with import-linter | Accepted |
 | [ADR-0013](ADR-0013-ports-and-adapters-structure.md) | Ports & adapters structure (extends ADR-0003) | Accepted |
 | [ADR-0014](ADR-0014-stateless-domain-helpers-in-adapters.md) | Adapters may call stateless domain helpers | Accepted |
 | [ADR-0015](ADR-0015-pypi-wheels-x11-screen-share.md) | Keep PyPI wheels; screen sharing on X11 only in v1 | Accepted |
+| [ADR-0016](ADR-0016-freeze-word-and-excel.md) | Freeze Word and Excel instead of discarding them; GPU rasterization | Accepted |

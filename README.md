@@ -1,7 +1,12 @@
-# M365Linux
+<p align="center">
+  <img src="assets/m365linux-512.png" width="180" alt="M365 Linux logo: pixel-art Tux">
+</p>
 
-**Unofficial desktop client for Microsoft 365 on Linux.** Teams, Outlook, Word, Excel, PowerPoint, OneDrive
-and SharePoint in one locked-down window, for work/school and personal Microsoft accounts.
+<h1 align="center">M365 Linux</h1>
+<p align="center"><em>Microsoft 365 on Linux, in one locked-down window</em></p>
+
+**Unofficial desktop client for Microsoft 365.** Teams, Outlook, Word, Excel, PowerPoint, OneDrive and
+SharePoint in one app, for work/school and personal Microsoft accounts.
 
 > M365Linux is an independent open-source project and is **not affiliated with, endorsed or sponsored by
 > Microsoft**. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of
@@ -21,7 +26,11 @@ and SharePoint in one locked-down window, for work/school and personal Microsoft
 - **Sandboxed engine**: Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
 - **Desktop integration**: tray, notifications, Teams meeting links (`msteams:`), light/dark theme.
 
-Status: **alpha**. Screen sharing works on X11 only (the Qt build from PyPI has no PipeWire).
+Status: **alpha**. Known limits:
+
+- Screen sharing works on X11 only: the Qt build from PyPI has no PipeWire ([ADR-0015](docs/decisions/ADR-0015-pypi-wheels-x11-screen-share.md)).
+- OneDrive and SharePoint stay greyed out for now: the lookup of your organisation's SharePoint address is
+  blocked partway through sign-in. A fix is in progress.
 
 ## Install
 
@@ -32,7 +41,7 @@ M365Linux will be published as a ready-to-install package — no Python or termi
 | **Snap Store** / **Ubuntu App Center** — `sudo snap install m365linux` | coming soon |
 | Other distributions (Flathub, .deb/.rpm) | planned |
 
-After installing, open **M365Linux** from your applications menu and sign in with your Microsoft account.
+After installing, open **M365 Linux** from your applications menu and sign in with your Microsoft account.
 Teams meeting links (`msteams:`) open in the app automatically.
 
 Useful commands once installed:
@@ -44,7 +53,13 @@ m365linux --trace   # diagnostics for bug reports: shows what was allowed/blocke
 
 ## For developers: build and test from source
 
-Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and a Linux desktop (X11 or Wayland).
+Requires Python 3.12, a Linux desktop (X11 or Wayland) and one system library Qt needs to open windows:
+
+```sh
+sudo apt install libxcb-cursor0
+```
+
+With [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv sync
@@ -53,7 +68,20 @@ xvfb-run -a uv run pytest       # tests (writes a JUnit report to reports/junit.
 uv run ruff check . && uv run mypy && uv run lint-imports
 ```
 
+Or with plain pip:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -e . pytest pytest-qt pytest-cov ruff mypy import-linter
+.venv/bin/python -m m365linux   # start (add --trace to see what is allowed/blocked)
+xvfb-run -a .venv/bin/python -m pytest
+```
+
+To build the snap: `snapcraft` in the project folder (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
+
 ## Architecture
+
+![M365Linux architecture](docs/architecture.png)
 
 - **[How M365Linux works](docs/ARCHITECTURE.md)** — start here: a plain-language tour of how the app is built.
 - [System architecture](docs/03-system-architecture.md): layers (pure domain core → application coordinators →
