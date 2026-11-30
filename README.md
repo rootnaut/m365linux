@@ -12,8 +12,6 @@ SharePoint in one app, for work/school and personal Microsoft accounts.
 > Microsoft**. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of
 > the Microsoft group of companies.
 
-![M365Linux welcome screen](docs/screenshots/welcome-light.png)
-
 ## Why
 
 - **One window, app tabs on top**: switch between Teams, Outlook and Office; tabs load when you open them and
@@ -34,12 +32,12 @@ Status: **alpha**. Known limits:
 
 ## Install
 
-M365Linux will be published as a ready-to-install package — no Python or terminal needed:
+M365Linux will be published as a ready-to-install package. No Python or terminal needed:
 
-| Where | Status |
-|---|---|
-| **Snap Store** / **Ubuntu App Center** — `sudo snap install m365linux` | coming soon |
-| Other distributions (Flathub, .deb/.rpm) | planned |
+| Where | Command | Status |
+|---|---|---|
+| **Snap Store** / **Ubuntu App Center** | `sudo snap install m365linux` | coming soon |
+| Other distributions (Flathub, .deb/.rpm) | | planned |
 
 After installing, open **M365 Linux** from your applications menu and sign in with your Microsoft account.
 Teams meeting links (`msteams:`) open in the app automatically.
@@ -83,7 +81,7 @@ To build the snap: `snapcraft` in the project folder (recipe in [snap/snapcraft.
 
 ![M365Linux architecture](docs/architecture.png)
 
-- **[How M365Linux works](docs/ARCHITECTURE.md)** — start here: a plain-language tour of how the app is built.
+- **[How M365Linux works](docs/ARCHITECTURE.md)**: start here, a plain-language tour of how the app is built.
 - [System architecture](docs/03-system-architecture.md): layers (pure domain core → application coordinators →
   adapters/UI → composition root), ports and adapters, the synchronous decision rule.
 - [Security architecture](docs/04-security-architecture.md): gatekeeper, sandbox, sign-in, data handling.
@@ -92,12 +90,12 @@ To build the snap: `snapcraft` in the project folder (recipe in [snap/snapcraft.
 ## Support the project
 
 M365Linux is free and open source. If it helps you, you can support its development through
-**[GitHub Sponsors](https://github.com/sponsors/sysn00b)** — GitHub takes no fee on sponsorships from
+**[GitHub Sponsors](https://github.com/sponsors/sysn00b)**. GitHub takes no fee on sponsorships from
 personal accounts, so your support goes to the developer.
 
 ## Credits
 
-- **[sysn00b](https://github.com/sysn00b)** — creator and maintainer.
+- **[sysn00b](https://github.com/sysn00b)**: creator and maintainer.
 
 ## License
 
