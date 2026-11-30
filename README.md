@@ -5,20 +5,21 @@
 <h1 align="center">M365 Linux</h1>
 <p align="center"><em>Microsoft 365 on Linux, in one locked-down window</em></p>
 
-**Unofficial desktop client for Microsoft 365.** Teams, Outlook, Word, Excel, PowerPoint, OneDrive and
-SharePoint in one app, for work/school and personal Microsoft accounts.
+M365 Linux is an unofficial desktop client for Microsoft 365. It is not a browser with a bookmark bar: Teams,
+Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint run as tabs in one window, behind a gatekeeper that
+decides what may load, open, ask for permissions or download. It works with work/school and personal Microsoft
+accounts, and everything outside Microsoft 365 goes to your own browser or is blocked.
 
-## Why
-
-- **One window, app tabs on top**: switch between Teams, Outlook and Office; tabs load when you open them and
-  share one sign-in.
-- **Private by default**: ads and Microsoft telemetry are blocked inside the app; no telemetry of our own.
-- **Only Microsoft 365 loads inside**: every navigation, popup, permission and download passes a pure-Python
-  gatekeeper; everything else opens in your browser or is blocked.
-- **Sign-in stays in the app**: work/school and personal accounts, MFA (Authenticator, codes, security keys /
-  FIDO2), organisation sign-in pages.
-- **Sandboxed engine**: Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
-- **Desktop integration**: tray, notifications, Teams meeting links (`msteams:`), light/dark theme.
+- **One window, one sign-in.** App tabs sit on top and load when you open them; Teams, Outlook and Office share
+  a single session.
+- **Private by default.** Ads and Microsoft telemetry are blocked inside the app, and the app sends no telemetry
+  of its own.
+- **Only Microsoft 365 loads inside.** Every navigation, popup, permission and download passes a pure-Python
+  gatekeeper; anything else opens in your browser or is blocked.
+- **Sign-in stays in the app.** Work/school and personal accounts, MFA (Authenticator, codes, security keys /
+  FIDO2) and organisation sign-in pages all work in the window.
+- **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
+- **Fits the desktop.** Tray icon, notifications, Teams meeting links (`msteams:`) and light/dark theme.
 
 Status: **alpha**. Known limits:
 
