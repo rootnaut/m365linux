@@ -33,6 +33,27 @@ def test_env_filter():
     assert "/x.so" not in str(removed)
 
 
+def test_snap_paths_kept_only_inside_the_snap(tmp_path):
+    snap = tmp_path / "snap"
+    (snap / "lib").mkdir(parents=True)
+    code = snap / "lib" / "guard.py"
+    code.touch()
+    root = guard.snap_root({"SNAP": str(snap)}, str(code))
+    assert root == os.path.realpath(snap)
+    env = {
+        "LD_LIBRARY_PATH": f":{snap}/lib::{snap}/usr/lib",  # empty entries = current folder: dropped
+        "LIBGL_DRIVERS_PATH": f"{snap}/lib:/tmp/evil",  # one entry outside: whole variable removed
+        "PYTHONPATH": "/home/x",
+    }
+    kept, removed = guard.filter_environment(env, root)
+    assert kept == {"LD_LIBRARY_PATH": f"{snap}/lib:{snap}/usr/lib"}
+    assert removed == ("LIBGL_DRIVERS_PATH", "PYTHONPATH")
+    # A SNAP variable outside a real snap (this code is not under it) changes nothing.
+    assert guard.snap_root({"SNAP": str(snap)}) is None
+    assert guard.snap_root({"SNAP": "/"}, str(code)) is None
+    assert guard.filter_environment(env)[0] == {}
+
+
 def test_qpa_allowed_values():
     assert guard.filter_environment({"QT_QPA_PLATFORM": "wayland"})[0] == {"QT_QPA_PLATFORM": "wayland"}
 

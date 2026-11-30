@@ -338,13 +338,18 @@ def test_lifecycle_renderer_crash_version_and_shutdown(qtbot, engine, server):
     pid = _loaded(qtbot, e, server)
     e.set_lifecycle(pid, True)
     assert e.qpage(pid).lifecycleState() is QWebEnginePage.LifecycleState.Discarded
+    word = _loaded(qtbot, e, server, service=ServiceId.WORD)
+    e.set_lifecycle(word, True)
+    assert e.qpage(word).lifecycleState() is QWebEnginePage.LifecycleState.Frozen  # ADR-0016: instant return
+    e.set_lifecycle(word, False)
+    assert e.qpage(word).lifecycleState() is QWebEnginePage.LifecycleState.Active
     e._on_renderer_gone(pid, QWebEnginePage.RenderProcessTerminationStatus.CrashedTerminationStatus)
     assert events.loads[-1] is LoadResult.OTHER_ERROR
     assert e.engine_version().startswith("6.")
     closing = []
     e.on_page_closing = closing.append
     e.shutdown()
-    assert e._pages == {} and closing == [pid]
+    assert e._pages == {} and closing == [pid, word]
 
 
 def test_certificate_errors_always_rejected(engine):

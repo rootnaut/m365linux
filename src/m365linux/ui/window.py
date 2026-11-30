@@ -12,7 +12,7 @@ import html
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QEnterEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -57,6 +57,7 @@ DISCLAIMER = (
     "OneDrive and SharePoint are trademarks of the Microsoft group of companies."
 )
 HIDE_DELAY_MS = 700
+TAB_ICON = 22  # px; icon above a small label, like the Teams app rail
 
 
 # ---------------------------------------------------------------- message bar
@@ -160,9 +161,7 @@ class TopBar(QFrame):
         self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.logo.setAccessibleName(APP_NAME)
         self.lay.addWidget(self.logo)
-        self.brand = label(APP_NAME, wrap=False, role="brand")
-        self.lay.addWidget(self.brand)
-        self.lay.addSpacing(16)
+        self.lay.addSpacing(12)
         self.tabs = QHBoxLayout()
         self.tabs.setSpacing(2)
         self.lay.addLayout(self.tabs)
@@ -345,7 +344,7 @@ class MainWindow(QMainWindow):
         self.topbar.logo.setPixmap(icons.logo_pixmap(22))
         plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
         self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
-        self._welcome_logo.setStyleSheet(plate % (68, 12))
+        self._welcome_logo.setStyleSheet(plate % (28, 12))  # Qt ignores a radius over half the size
         for b in (self._perms, self._settings_btn, self._signout):
             b.setIcon(icons.icon(str(b.property("icon_name")), t.bar_text))
         self._offline_icon.setPixmap(icons.icon("offline", t.muted, size=48).pixmap(48, 48))
@@ -409,7 +408,7 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(view)
             self._views[s] = (page, view)
         self.stack.setCurrentWidget(self._views[s][1])
-        self.setWindowTitle(f"{cat.get_service(s).name} — {APP_NAME}")
+        self.setWindowTitle(cat.get_service(s).name)  # just "Teams": the app name only adds noise
         for svc, b in self._buttons:
             if svc is s:
                 b.setChecked(True)
@@ -445,8 +444,9 @@ class MainWindow(QMainWindow):
             b.setObjectName("Tab")
             b.setText(item.name)
             name = "offline" if item.offline else icons.SERVICE_ICON.get(item.service, "doc")
-            b.setIcon(icons.icon(name, t.bar_muted, t.bar_text))
-            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setIcon(icons.icon(name, t.bar_muted, t.bar_text, size=TAB_ICON))
+            b.setIconSize(QSize(TAB_ICON, TAB_ICON))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             b.setChecked(item.active)
             b.setEnabled(item.enabled)

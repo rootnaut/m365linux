@@ -295,8 +295,7 @@ def test_icons_and_logo_render():
     for name in icons._PATHS:
         assert not icons.icon(name, "#000000").isNull()
     assert set(icons.SERVICE_ICON) == set(ServiceId)
-    svg = icons.logo_svg()
-    assert not icons.logo_pixmap(64).isNull() and b"<image" not in svg and b"href" not in svg  # own vector art only
+    assert not icons.logo_pixmap(64).isNull()
 
 
 # ---------------------------------------------------------------- D-087 catalogue gaps: security keys, popups, tray
@@ -443,7 +442,7 @@ class TestWindowPopupsAndViews:
         pages = {1: QWebEnginePage(), 2: QWebEnginePage()}
         w, _, closed = self.make(qtbot, pages.get)
         w.show_service(ServiceId.TEAMS, 1)
-        assert w.windowTitle() == "Teams — M365Linux" and w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
+        assert w.windowTitle() == "Teams" and w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
         w.show_popup(2, "login.microsoftonline.com")
         assert w._popups[2].windowTitle() == "login.microsoftonline.com — M365Linux"
         w._popups[2].close()  # user closes the popup → MOD-POLC is told

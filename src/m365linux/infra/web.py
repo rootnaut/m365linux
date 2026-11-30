@@ -76,6 +76,7 @@ PROFILE_NAME = "m365linux"
 _ERR_ABORTED = -3  # Chromium net::ERR_ABORTED: our own reject or a replaced navigation, not a failure
 _RECENT_ALLOWED = 16
 SCREEN_TOKEN_S = 30.0
+_FREEZE_ONLY = frozenset({ServiceId.WORD, ServiceId.EXCEL})
 
 _NAV_TYPES = {
     QWebEngineNavigationRequest.NavigationType.LinkClickedNavigation: NavType.LINK,
@@ -301,10 +302,13 @@ class QtEngine(QObject):
         p.load(QUrl(url, QUrl.ParsingMode.StrictMode))
 
     def set_lifecycle(self, page: PageId, discarded: bool) -> None:
-        p = self._pages.get(page)
+        p, meta = self._pages.get(page), self._meta.get(page)
         if p is not None:
             LS = QWebEnginePage.LifecycleState
-            p.setLifecycleState(LS.Discarded if discarded else LS.Active)
+            # Word/Excel are frozen, not discarded: a discarded page reloads from scratch on return,
+            # which felt slow; frozen keeps its memory but uses no CPU and comes back instantly (ADR-0016).
+            idle = LS.Frozen if meta is not None and meta.service in _FREEZE_ONLY else LS.Discarded
+            p.setLifecycleState(idle if discarded else LS.Active)
 
     def close_page(self, page: PageId) -> None:
         p = self._pages.pop(page, None)

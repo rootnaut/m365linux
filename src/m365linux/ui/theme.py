@@ -118,14 +118,11 @@ QLabel[role="brand"] {{ font-size: 12pt; font-weight: 700; }}
 #RevealStrip {{ background: {t.bar}; }}
 #RevealStrip:hover {{ background: {t.bar_selected}; }}
 QToolButton#Tab {{
-    border: none; border-radius: 6px; padding: 6px 12px; margin: 6px 2px;
-    color: {t.bar_muted}; background: transparent; font-weight: 600;
+    border: none; border-radius: 8px; padding: 4px 8px; margin: 4px 1px; min-width: 52px;
+    color: {t.bar_muted}; background: transparent; font-size: 8.5pt; font-weight: 600;
 }}
 QToolButton#Tab:hover {{ background: {t.bar_hover}; color: {t.bar_text}; }}
-QToolButton#Tab:checked {{
-    background: {t.bar_selected}; color: {t.bar_text};
-    border-bottom: 2px solid {t.bar_text}; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
-}}
+QToolButton#Tab:checked {{ background: {t.bar_selected}; color: {t.bar_text}; }}
 QToolButton#Tab:disabled {{ color: {t.bar_disabled}; }}
 QToolButton#Tab:focus, QToolButton#IconButton:focus {{ outline: none; border: 2px solid {t.bar_text}; }}
 QPushButton:focus {{ outline: none; border: 2px solid {t.focus}; }}

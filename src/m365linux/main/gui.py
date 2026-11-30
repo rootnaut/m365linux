@@ -325,6 +325,9 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     paths = res.paths
     if paths is None:
         raise RuntimeError("boot returned no paths")
+    # MOD-BOOT removed any user value. GPU rasterization: Excel and Word draw on canvases, and CPU raster
+    # made typing and scrolling lag. Chromium's driver blocklist still applies (bad drivers stay on CPU).
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--enable-gpu-rasterization"
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([sys.argv[0] if sys.argv else "m365linux"])  # user arguments never reach Qt
     app.setApplicationName("m365linux")

@@ -1,4 +1,4 @@
-"""Own line icons (24 px grid, 2 px stroke) and the app logo. No Microsoft logos (D-085)."""
+"""Own line icons (24 px grid, 2 px stroke) and the app logo (pixel-art Tux, assets/m365linux.png)."""
 
 from __future__ import annotations
 
@@ -38,10 +38,11 @@ SERVICE_ICON = {
 }
 
 
-def svg(name: str, color: str) -> bytes:
+def svg(name: str, color: str, filled: bool = False) -> bytes:
     body = _PATHS[name]
+    fill = f'fill="{color}" fill-opacity="0.25"' if filled else 'fill="none"'  # filled = the selected app
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" {fill} stroke="{color}" '
         f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
     ).encode()
 
@@ -64,20 +65,27 @@ def _render(data: bytes, size: int, ratio: float = 2.0) -> QPixmap:
 def icon(name: str, color: str, active_color: str | None = None, size: int = 20) -> QIcon:
     ic = QIcon()
     ic.addPixmap(_render(svg(name, color), size), QIcon.Mode.Normal, QIcon.State.Off)
-    ic.addPixmap(_render(svg(name, active_color or color), size), QIcon.Mode.Normal, QIcon.State.On)
+    on = svg(name, active_color, filled=True) if active_color else svg(name, color)
+    ic.addPixmap(_render(on, size), QIcon.Mode.Normal, QIcon.State.On)
     return ic
 
 
-def logo_svg() -> bytes:
-    return resources.files("m365linux.ui").joinpath("assets/m365linux.svg").read_bytes()
+@cache
+def _logo() -> QImage:
+    return QImage.fromData(resources.files("m365linux.ui").joinpath("assets/m365linux.png").read_bytes())
 
 
-def logo_pixmap(size: int) -> QPixmap:
-    return _render(logo_svg(), size)
+def logo_pixmap(size: int, ratio: float = 2.0) -> QPixmap:
+    px = int(size * ratio)
+    pm = QPixmap.fromImage(
+        _logo().scaled(px, px, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    )
+    pm.setDevicePixelRatio(ratio)
+    return pm
 
 
 def logo_icon() -> QIcon:
     ic = QIcon()
     for s in (16, 24, 32, 48, 64, 128, 256):
-        ic.addPixmap(_render(logo_svg(), s, 1.0))
+        ic.addPixmap(logo_pixmap(s, 1.0))
     return ic

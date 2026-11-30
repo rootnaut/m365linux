@@ -109,12 +109,37 @@ def parse_args(argv: Sequence[str]) -> Mode | None:
 
 
 # ---------------------------------------------------------------- FN-BOOT-04 environment
-def filter_environment(env: Mapping[str, str]) -> tuple[dict[str, str], tuple[str, ...]]:
-    """Return (kept, removed names). Values are never returned for removed names."""
+def snap_root(env: Mapping[str, str], code_path: str = __file__) -> str | None:
+    """$SNAP, but only when this code really runs from it (a stray SNAP variable outside a snap is ignored)."""
+    root = env.get("SNAP", "")
+    if not root.startswith("/"):
+        return None
+    real = os.path.realpath(root)
+    return real if real != "/" and os.path.realpath(code_path).startswith(real + "/") else None
+
+
+def _inside_snap(value: str, root: str) -> str | None:
+    """A path list whose every entry lies in the read-only snap: kept with empty entries dropped
+    (an empty LD_LIBRARY_PATH entry means "the current folder"). Anything else: None."""
+    parts = [p for p in value.split(":") if p]
+    ok = parts and all(os.path.realpath(p) == root or os.path.realpath(p).startswith(root + "/") for p in parts)
+    return ":".join(parts) if ok else None
+
+
+def filter_environment(env: Mapping[str, str], snap: str | None = None) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Return (kept, removed names). Values are never returned for removed names.
+
+    In a snap, the launcher's library, GPU and font paths are kept when they point only into the
+    read-only snap: the engine's helper processes need them, and nobody can write there."""
     kept: dict[str, str] = {}
     removed: list[str] = []
     for name, value in env.items():
         allowed = name in ENV_ALLOW_EXACT or name.startswith(ENV_ALLOW_PREFIX)
+        if not allowed and snap is not None and _ENV_NAME.match(name) and "\x00" not in value:
+            inside = _inside_snap(value, snap)
+            if inside is not None:
+                kept[name] = inside
+                continue
         if allowed and name == "QT_QPA_PLATFORM" and value not in QPA_VALUES:
             allowed = False
         if allowed and ("\x00" in value or len(value) > 4096):
@@ -243,7 +268,8 @@ def run(argv: Sequence[str], env: Mapping[str, str] | None = None, *, euid: int 
         return BootResult(Mode.NORMAL, Refusal.BAD_ARGS)
     if mode is Mode.VERSION:
         return BootResult(mode)
-    kept, removed = filter_environment(os.environ if env is None else env)
+    source = os.environ if env is None else env
+    kept, removed = filter_environment(source, snap_root(source))
     if env is None:
         apply_environment(kept)
     try:

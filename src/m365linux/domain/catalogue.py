@@ -6,6 +6,8 @@ Values marked ``# R2`` are [Unverified] and are confirmed with SPIKE-001 round 2
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from m365linux.domain.types import (
     Catalogue,
     NormalizedUrl,
@@ -231,6 +233,7 @@ AD_HOST_SUFFIXES = ("adnxs.com", "adsdkprod.azureedge.net", "doubleclick.net", "
                     "events.data.microsoft.com", "pipe.aria.microsoft.com")  # fmt: skip
 
 
+@lru_cache(maxsize=4096)  # runs on the GUI thread for every request; Office pages make hundreds per load
 def is_ad_hostname(host: str) -> bool:
     return any(host == s or host.endswith("." + s) for s in AD_HOST_SUFFIXES)
 
