@@ -97,8 +97,8 @@ class TestSignIn:
         assert s.signin_session
         for url, typ in [("https://login.microsoftonline.com/common/login", NavType.FORM),
                          ("https://login.microsoftonline.com/common/SAS/ProcessAuth", NavType.FORM),
-                         ("https://login.microsoftonline.com/kmsi", NavType.FORM)]:  # fmt: skip
-            url = url if "kmsi" not in url else "https://login.microsoftonline.com/common/kmsi"
+                         ("https://login.microsoftonline.com/common/kmsi", NavType.FORM),
+                         ("https://login.microsoftonline.com/kmsi", NavType.FORM)]:  # "Stay signed in?" posts to the root
             r = go(s, url, typ, user=True)
             assert r.decision.kind is ALLOW, url
             s = commit(r.state, url)
