@@ -1,6 +1,6 @@
 [project]
 name = "m365linux"
-version = "0.1.0.dev0"
+version = "1.0.0"
 description = "M365 Unified Secure Workspace for Linux: Teams, Outlook, Word, Excel, PowerPoint, OneDrive, SharePoint in one locked-down window"
 readme = "README.md"
 license = "GPL-3.0-or-later"

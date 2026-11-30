@@ -1,0 +1,11 @@
+# Ubuntu 23.10+ blocks unprivileged user namespaces unless a profile allows them. The Chromium renderer
+# sandbox needs them, and the app refuses to start without its sandbox (ADR-0011). Installed by the package
+# only where that restriction exists.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile m365linux /opt/m365linux/python/bin/python3.12 flags=(unconfined) {
+  userns,
+
+  include if exists <local/m365linux>
+}
