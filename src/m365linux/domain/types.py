@@ -62,6 +62,7 @@ class NavDecisionKind(Enum):
     OPEN_IN_BROWSER = auto()
     OPEN_IN_SERVICE = auto()
     COMPOSE_MAIL = auto()
+    SIGN_OUT = auto()  # a service page's own "Sign out": the app runs its full sign-out instead
 
 
 class WindowDecisionKind(Enum):

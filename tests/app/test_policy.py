@@ -129,6 +129,14 @@ class TestFollowUps:
         rig.clock.run_due()
         assert rig.hooks.opened[0][0] is ServiceId.OUTLOOK
 
+    def test_service_logout_runs_the_apps_sign_out_after_return(self, rig):
+        page = rig.teams()
+        logout = "https://login.microsoftonline.com/common/oauth2/v2.0/logout"
+        assert rig.nav(page, logout, typ=NavType.OTHER) is NavDecisionKind.SIGN_OUT
+        assert rig.hooks.sign_outs == 0  # never inside the engine call
+        rig.clock.run_due()
+        assert rig.hooks.sign_outs == 1
+
     def test_follow_up_dropped_when_page_closed_meanwhile(self, rig):
         page = rig.teams()
         rig.nav(page, "https://outlook.office.com/mail/", user=True)

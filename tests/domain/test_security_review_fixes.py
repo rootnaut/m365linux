@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from m365linux.domain import catalogue as cat
 from m365linux.domain.nav import mark_handoff, new_page_state
-from m365linux.domain.types import FrameKind, NavType, PageKind, PopupPhase, ServiceId
+from m365linux.domain.types import FrameKind, NavDecisionKind, NavType, PageKind, PopupPhase, ServiceId
 from m365linux.domain.url import parse_url
 
 from .test_nav import (
@@ -22,6 +22,7 @@ from .test_nav import (
 )
 
 LOGIN = "https://login.microsoftonline.com"
+SIGN_OUT = NavDecisionKind.SIGN_OUT
 AUTH_OFFICE = f"{LOGIN}/common/oauth2/v2.0/authorize?client_id=4765445b-32c6-49b0-83e6-1d93765276ca"
 SAML = f"{LOGIN}/common/saml2?SAMLRequest=abc"
 WSFED_EVIL = f"{LOGIN}/common/wsfed?wa=wsignin1.0&wreply=https://evil.example/collect"
@@ -70,9 +71,27 @@ class TestRestrictedSigninPaths:
         st = service_page()
         assert go(st, SAML, typ=NavType.REDIRECT).decision.kind is BLOCK
 
-    def test_script_navigation_to_logout_is_blocked(self):
+    def test_service_script_logout_runs_the_apps_sign_out(self):
+        # Teams/Outlook "Sign out": the page never loads the logout, the app signs out and wipes (v1.0.1).
         st = service_page()
+        for typ in (NavType.OTHER, NavType.REDIRECT, NavType.FORM):
+            assert go(st, LOGOUT_OK, typ=typ).decision.kind is SIGN_OUT
+        assert go(st, f"{LOGIN}/common/uxlogout", typ=NavType.OTHER).decision.kind is SIGN_OUT
+        outlook = service_page(ServiceId.OUTLOOK, "https://outlook.office.com/mail/")
+        assert go(outlook, LOGOUT_OK, typ=NavType.OTHER).decision.kind is SIGN_OUT
+
+    def test_logout_link_never_signs_out(self):
+        # A logout link posted in a chat: clicked, it goes to the browser; never a wipe from a message.
+        st = service_page()
+        assert go(st, LOGOUT_OK, user=True).decision.kind is BROWSER
         assert go(st, LOGOUT_OK).decision.kind is BLOCK
+
+    def test_logout_only_from_the_service_itself(self):
+        foreign = commit(new_page_state(PageKind.SERVICE, ServiceId.TEAMS), EXAMPLE)  # not on its own host
+        assert go(foreign, LOGOUT_OK, typ=NavType.OTHER).decision.kind is not SIGN_OUT
+        popup = new_page_state(PageKind.POPUP, None, ServiceId.TEAMS)
+        assert go(popup, LOGOUT_OK, typ=NavType.OTHER).decision.kind is not SIGN_OUT
+        assert go(service_page(), SAML, typ=NavType.OTHER).decision.kind is BLOCK  # not a logout
 
     def test_click_to_saml_goes_to_browser(self):
         assert go(service_page(), SAML, user=True).decision.kind is BROWSER
