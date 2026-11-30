@@ -23,6 +23,7 @@ docs/*
 !docs/04-security-architecture.md
 !docs/decisions/
 !docs/screenshots/
+!docs/architecture.svg
 
 # Never commit traces, profiles or local notes
 traces/

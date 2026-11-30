@@ -21,78 +21,64 @@ accounts, and everything outside Microsoft 365 goes to your own browser or is bl
 - **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
 - **Fits the desktop.** Tray icon, notifications, Teams meeting links (`msteams:`) and light/dark theme.
 
-## Install
+## Installation
 
-M365Linux will be published as a ready-to-install package. No Python or terminal needed:
+### Package repositories
 
-| Where | Command | Status |
+Coming soon: the Snap Store / Ubuntu App Center, the AUR, and Debian/RPM repositories, so the app updates
+together with your system.
+
+### Manual download
+
+Download the package for your distribution from
+[GitHub Releases](https://github.com/sysn00b/m365linux/releases/latest): available as **deb**, **rpm**,
+**Arch pkg.tar.zst**, **AppImage**, **snap** and **tar.gz**.
+
+| Distribution | File | Install |
 |---|---|---|
-| **Snap Store** / **Ubuntu App Center** | `sudo snap install m365linux` | coming soon |
-| Other distributions (Flathub, .deb/.rpm) | | planned |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `m365linux_<version>-1_amd64.deb` | `sudo apt install ./m365linux_<version>-1_amd64.deb` |
+| Fedora | `m365linux-<version>-1.x86_64.rpm` | `sudo dnf install ./m365linux-<version>-1.x86_64.rpm` |
+| Arch, Manjaro, EndeavourOS | `m365linux-<version>-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./m365linux-<version>-1-x86_64.pkg.tar.zst` |
+| Ubuntu (snap) | `m365linux_<version>_amd64.snap` | `sudo snap install --dangerous ./m365linux_<version>_amd64.snap` |
+| Any other distribution (AppImage) | `m365linux-<version>-x86_64.AppImage` | `chmod +x m365linux-<version>-x86_64.AppImage`, then run it |
+| Any other distribution (archive) | `m365linux-<version>-linux-x86_64.tar.gz` | unpack, then run `./m365linux-<version>/m365linux` |
 
-After installing, open **M365 Linux** from your applications menu and sign in with your Microsoft account.
-Teams meeting links (`msteams:`) open in the app automatically.
+> [!TIP]
+> For AppImage files, use [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or
+> [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher) for menu entries and updates.
 
-Useful commands once installed:
+> [!IMPORTANT]
+> On Ubuntu 23.10 and newer, use the deb or the snap: the AppImage and the archive cannot start the browser engine's sandbox
+> there, and the app does not run without it.
+
+> [!TIP]
+> Check your download against `SHA256SUMS` from the same release: `sha256sum -c --ignore-missing SHA256SUMS-<version>`.
+
+> [!NOTE]
+> Every package brings its own Python and Qt; deb, rpm and Arch packages pull in the few system libraries Qt
+> needs. On Ubuntu 23.10 and newer the deb also installs an AppArmor profile that lets the browser engine's sandbox start.
+
+### Quick start
+
+1. Install using your preferred method above.
+2. Launch **M365 Linux** from your applications menu, or run `m365linux` in a terminal.
+3. Sign in with your work/school or personal Microsoft account. Teams meeting links (`msteams:`) open in the
+   app automatically.
+
+Useful commands:
 
 ```sh
 m365linux --check   # check whether your system supports everything (sandbox, screen sharing, security keys)
 m365linux --trace   # diagnostics for bug reports: shows what was allowed/blocked (no tokens, nothing saved)
 ```
 
-## For developers: run from source
+## Contributing
 
-Requires Python 3.12, a Linux desktop (X11 or Wayland) and one system library Qt needs to open windows:
-
-```sh
-sudo apt install libxcb-cursor0
-```
-
-### With uv
-
-```sh
-uv sync
-uv run m365linux                # start (add --trace to see what is allowed/blocked)
-```
-
-### With pip
-
-Pinned versions; every download is checked against its hash.
-
-```sh
-python3 -m venv .venv
-.venv/bin/pip install --require-hashes -r requirements.txt -r requirements-dev.txt
-.venv/bin/pip install --no-deps -e .
-.venv/bin/python -m m365linux   # start (add --trace to see what is allowed/blocked)
-```
-
-Dependencies are declared in `pyproject.toml`. After changing them, refresh the pinned files with
-`uv export --no-dev -o requirements.txt` and `uv export --only-dev -o requirements-dev.txt`.
-
-## Tests
-
-The tests open real windows, so they run inside a virtual display (`xvfb-run`, package `xvfb`). Each run
-writes a JUnit report to `reports/junit.xml`.
-
-```sh
-xvfb-run -a uv run pytest                    # with uv
-xvfb-run -a .venv/bin/python -m pytest       # with pip
-```
-
-Code checks (style, types, layer rules):
-
-```sh
-uv run ruff check . && uv run mypy && uv run lint-imports                 # with uv
-.venv/bin/ruff check . && .venv/bin/mypy && .venv/bin/lint-imports      # with pip
-```
-
-## Build the snap
-
-`snapcraft` in the project folder (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
+Running from source, tests and building the packages: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Architecture
 
-![M365Linux architecture](docs/architecture.png)
+![M365 Linux architecture](docs/architecture.svg)
 
 - **[How M365Linux works](docs/ARCHITECTURE.md)**: start here, a plain-language tour of how the app is built.
 - [System architecture](docs/03-system-architecture.md): layers (pure domain core → application coordinators →

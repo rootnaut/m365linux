@@ -10,7 +10,7 @@ description: |
 
   Unofficial app, not affiliated with Microsoft. Microsoft 365, Teams, Outlook, Word, Excel,
   PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft group of companies.
-grade: devel # alpha: switch to stable for the first stable release
+grade: stable
 confinement: strict
 license: GPL-3.0-or-later
 contact: https://github.com/sysn00b/m365linux/issues
