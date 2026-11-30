@@ -116,3 +116,13 @@ def test_meeting_link_waits_for_start_up_then_opens_in_teams():
     assert ("bring_to_front",) in w.view.calls
     w.ws.open_link("https://evil.example/l/x")
     assert w.view.messages[-1] == message(MessageKey.BLOCKED_LINK)
+
+
+def test_starting_the_app_again_shows_the_window():
+    """A second launch without a link (launcher, dock) sends an empty line: the running app comes forward."""
+    w = World()
+    w.boot()
+    w.view.calls.clear()
+    pages = len(w.engine.loads)
+    w.ws.open_link("")
+    assert ("bring_to_front",) in w.view.calls and len(w.engine.loads) == pages

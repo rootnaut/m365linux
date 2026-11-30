@@ -1,7 +1,7 @@
 # 04 — Security Architecture
 
 - **Version:** 1 (draft, D-072) · **Date:** 2026-11-07
-- Companion to [03-system-architecture.md](03-system-architecture.md) (structure) and [13-threat-model.md](13-threat-model.md) (threats). This document lists **which control sits where**.
+- Companion to [03-system-architecture.md](03-system-architecture.md) (structure). This document lists **which control sits where**.
 
 ---
 
@@ -22,7 +22,7 @@
 | L4 Domain | MOD-CAT, MOD-URL, MOD-NAV, MOD-PERM, MOD-SIGNIN, MOD-TENANT, MOD-DLP, MOD-AUDEV | Exact host catalogue · canonical-ASCII URL parsing · navigation rules (consent first, click check before ALLOW, hand-off tokens) · permission table (D-021, D-068 B4) · org-host derivation · download admission · redaction |
 | L3 Application | MOD-POLC, MOD-WSC, MOD-SES, MOD-DL, MOD-ORG | Single page creator · popup ownership · one permission question at a time · sign-out order (D-068 B1) · staging per download (D-067) |
 | L2 Adapters | MOD-WEB, MOD-EXT, MOD-CFG, MOD-AUDIT, MOD-NET, MOD-PLAT | Synchronous forwarding of engine requests · sanitised hand-off to the system browser · validated stores · 0600 audit log · TLS-only update check · sandbox/Wayland detection |
-| Packaging | — | AppArmor profile (ADR-0011) · hash-locked PySide6 wheels (ADR-0005) · signed releases (NFR-SEC-09) |
+| Packaging | — | AppArmor profile (ADR-0011) · hash-locked PySide6 wheels (ADR-0005) · SHA-256 checksums for every release file |
 
 ## 3. Authentication and session
 - Sign-in runs **inside the engine** at `login.microsoftonline.com`. It is allowed only when the app or an approved popup started it (D-059 B1), and only for catalogue-listed first-party client IDs (D-059 B3).
@@ -46,11 +46,12 @@
 | Crash dumps | Local only, redacted; manual report (D-040, D-048) | Kept |
 
 ## 6. Supply chain and release
-- Exact pinned dependencies with hashes (uv lock); `pip-audit` on every pull request and release (NFR-SEC-08).
+- Exact pinned dependencies with hashes (`requirements.txt`, installed with `--require-hashes`); the native packages are built from it, and every downloaded build tool is checked against a pinned SHA-256 (`packaging/build.sh`). The snap installs PySide6 pinned by version only (snapcraft's Python plugin).
 - Few runtime dependencies: PySide6 only. Dev tools: uv, ruff, mypy, pytest, pytest-qt, import-linter.
-- Security release within **14 days** of a Qt WebEngine security release (D-043, NFR-SEC-10).
-- Signed releases; mechanism chosen with the packaging decision (D-033).
-- **GPL-3.0 + CLA** (D-071).
+- Security release within **14 days** of a Qt WebEngine security release (D-043, NFR-SEC-10). Vulnerabilities are reported privately (see `SECURITY.md`).
+- Every release publishes `SHA256SUMS`. Signing the release files is planned, not in place yet.
+- Licence: **GPL-3.0-or-later**.
+- **AppArmor trade-off (ADR-0011):** on Ubuntu 23.10+ the profile lets the app's bundled interpreter (`/opt/m365linux/python/bin/python3.12`) create user namespaces, which the engine sandbox needs. A local user could use that interpreter for the same purpose; this is not a privilege escalation, but it re-opens the kernel surface Ubuntu's restriction closes. A dedicated launcher binary as the only profiled path is planned.
 
 ## 7. Security testing hooks
-See [10-testing-strategy.md](10-testing-strategy.md) §4: each MUC has a regression test, the gatekeeper has 90 % coverage, and a release checklist covers the manual items.
+Each misuse case has a regression test (`tests/domain`, `tests/app`); the gatekeeper core is pure and fully unit-tested, and the layer rules are enforced by import-linter on every test run.

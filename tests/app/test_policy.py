@@ -133,9 +133,18 @@ class TestFollowUps:
         page = rig.teams()
         logout = "https://login.microsoftonline.com/common/oauth2/v2.0/logout"
         assert rig.nav(page, logout, typ=NavType.OTHER) is NavDecisionKind.SIGN_OUT
-        assert rig.hooks.sign_outs == 0  # never inside the engine call
+        assert rig.hooks.sign_outs == 0 and not rig.dialogs.sign_outs  # never inside the engine call
         rig.clock.run_due()
+        assert rig.hooks.sign_outs == 0 and len(rig.dialogs.sign_outs) == 1  # asks first: content can trigger it
+        rig.dialogs.sign_outs[0](True)
         assert rig.hooks.sign_outs == 1
+
+    def test_declined_sign_out_changes_nothing(self, rig):
+        page = rig.teams()
+        rig.nav(page, "https://login.microsoftonline.com/common/oauth2/v2.0/logout", typ=NavType.OTHER)
+        rig.clock.run_due()
+        rig.dialogs.sign_outs[0](False)
+        assert rig.hooks.sign_outs == 0
 
     def test_follow_up_dropped_when_page_closed_meanwhile(self, rig):
         page = rig.teams()

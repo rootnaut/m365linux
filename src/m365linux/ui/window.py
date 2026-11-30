@@ -1,7 +1,9 @@
 """MOD-UI — shell UI (FN-UI-01…06); implements ViewPort (P-04). Redesigned per D-086.
 
-Top tab bar (fixed, or auto-hide: hover the top edge or press F10), Fluent-style flat theme from
-``theme.py``, own icons. No address bar, no back/forward: the window only shows pages the core created.
+Frameless main window: the top tab bar (fixed, or auto-hide: hover the top edge or press F10) is the top of the
+window and carries its own minimise/maximise/close controls; its empty space moves the window and a thin edge
+resizes it, both through the window manager. Fluent-style flat theme from ``theme.py``, own icons.
+No address bar, no back/forward: the window only shows pages the core created.
 Popups stay hidden until MOD-POLC says a sign-in page committed and show their host in the title.
 Keyboard: Ctrl+1…7 switch apps, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
 """
@@ -563,7 +565,9 @@ class MainWindow(QMainWindow):
         w.raise_()
 
     def bring_to_front(self) -> None:
-        self.showNormal()
+        # Un-minimise without showNormal(): that would also drop "maximised" (tray Show, second launch, links).
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
         self.raise_()
         self.activateWindow()
 

@@ -255,6 +255,18 @@ class TestRedesign:
         qtbot.waitUntil(lambda: not w.isMaximized(), timeout=1000)
         assert w._outer.contentsMargins().left() == RESIZE_BORDER and w._max.toolTip() == "Maximise"
 
+    def test_bringing_back_keeps_a_maximised_window_maximised(self, qtbot):
+        w, _ = self.make(qtbot)
+        w.showMaximized()
+        qtbot.waitUntil(w.isMaximized, timeout=1000)
+        w.showMinimized()
+        w.bring_to_front()
+        qtbot.waitUntil(lambda: not w.isMinimized(), timeout=1000)
+        assert w.isMaximized()
+        w.hide()  # closed to the tray, then "Show"
+        w.bring_to_front()
+        assert w.isVisible() and w.isMaximized()
+
     def test_close_button_closes_like_the_system_close(self, qtbot):
         w, cmd = self.make(qtbot)
         w.show()

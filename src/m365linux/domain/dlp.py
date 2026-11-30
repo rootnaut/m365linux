@@ -12,6 +12,7 @@ DANGEROUS_EXTENSIONS = frozenset({
     "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "run", "bin", "appimage", "so", "service",
     "flatpakref", "flatpakrepo", "jar", "py", "pl", "deb", "rpm", "exe", "msi", "bat", "cmd", "ps1",
     "js", "vbs", "html", "htm", "xhtml", "svg",
+    "pyz", "pyw", "mht", "mhtml", "shtml", "hta", "scr", "com", "wsf", "lnk", "reg", "apk", "snap",
 })  # fmt: skip
 _DROP = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
 MAX_NAME_BYTES = 200

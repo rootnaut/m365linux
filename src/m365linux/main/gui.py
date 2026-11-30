@@ -21,7 +21,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication
 
-from m365linux import PROJECT_URL, __version__
+from m365linux import PROJECT_URL, RELEASES_URL, VERSION_URL, __version__
 from m365linux.app.policy import PolicyCoordinator
 from m365linux.app.services import (
     SIGNOUT_FAILED_SUFFIX,
@@ -272,7 +272,7 @@ def build(
     policy = PolicyCoordinator(engine, window, dialogs, audit, browser, clock)
     policy_ref.append(policy)
     session = SessionService(files, audit, clock, restarter or Restarter(env=env), paths, window)
-    updates = UpdateService(net, window, browser, clock, __version__, "", "")  # disabled until the repo exists (D-079)
+    updates = UpdateService(net, window, browser, clock, __version__, VERSION_URL, RELEASES_URL)  # opt-in (D-079)
     home = env.get("HOME", "")
     issue_url = f"{PROJECT_URL}/issues/new" if PROJECT_URL else ""
     crash = CrashService(crash_store, dialogs, browser, audit, clock, (home,) if home else (), paths.runtime,
@@ -348,12 +348,6 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     tick = QTimer()
     tick.timeout.connect(lambda: None)
     tick.start(250)
-    def from_second_launch(raw: str) -> None:  # a Teams link, or "" = the user started the app again
-        if raw:
-            w.workspace.open_link(raw)
-        else:
-            w.window.bring_to_front()
-
-    links = LinkServer(paths.link_socket, from_second_launch)  # noqa: F841 (kept alive)
+    links = LinkServer(paths.link_socket, w.workspace.open_link)  # noqa: F841 (kept alive)
     start(w, res.removed_env_names, res.wipe_status is guard.WipeStatus.FAILED, res.open_url)
     return app.exec()

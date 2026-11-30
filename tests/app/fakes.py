@@ -147,6 +147,7 @@ class FakeDialogs:
         self.downloads: list[tuple[str, bool, str, Callable[[str | None], None]]] = []
         self.overwrites: list[tuple[str, Callable[[bool], None]]] = []
         self.orgs: list[tuple[OrgHosts, Callable[[bool], None]]] = []
+        self.sign_outs: list[Callable[[bool], None]] = []
         self.update_opt_in: list[Callable[[bool], None]] = []
         self.crash: list[tuple[str, Callable[[bool], None]]] = []
         self.dismissed = 0
@@ -163,6 +164,9 @@ class FakeDialogs:
     def confirm_org(self, hosts, on_answer) -> None:
         self.orgs.append((hosts, on_answer))
 
+    def confirm_sign_out(self, on_answer) -> None:
+        self.sign_outs.append(on_answer)
+
     def ask_update_opt_in(self, on_answer) -> None:
         self.update_opt_in.append(on_answer)
 
@@ -174,7 +178,7 @@ class FakeDialogs:
 
     def total(self) -> int:
         return (len(self.permission) + len(self.downloads) + len(self.overwrites) + len(self.orgs)
-                + len(self.update_opt_in) + len(self.crash))  # fmt: skip
+                + len(self.update_opt_in) + len(self.crash) + len(self.sign_outs))  # fmt: skip
 
 
 class FakeAudit:

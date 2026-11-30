@@ -280,16 +280,18 @@ def run(argv: Sequence[str], env: Mapping[str, str] | None = None, *, euid: int 
     if rt and not runtime_dir_safe(rt):
         return BootResult(mode, Refusal.BAD_RUNTIME_DIR, removed, paths=paths)
     migrate_legacy_dirs(kept, paths)
-    # Download folders are named by Qt's download number, which restarts at 1 every run [Verified]:
-    # leftovers would make the new download's fresh-folder check fail. Nothing in staging outlives a run.
-    with contextlib.suppress(OSError):
-        _remove(paths.staging)
     if not make_private_dirs(paths):
         return BootResult(mode, Refusal.DIRS, removed, paths=paths)
     link = link_argument(argv)
     fd = acquire_lock(paths.lock_file)
     if fd is None:
         return BootResult(mode, Refusal.ALREADY_RUNNING, removed, paths=paths, open_url=link)
+    # Only the instance holding the lock clears staging: a second launch must not touch the running app's
+    # downloads (security review 2026-11-30). Download folders are named by Qt's download number, which
+    # restarts at 1 every run [Verified]: leftovers would fail the fresh-folder check.
+    with contextlib.suppress(OSError):
+        _remove(paths.staging)
+    make_private_dirs(paths)  # recreate staging with 0700
     wipe = run_pending_wipe(paths)
     if wipe is WipeStatus.DONE:
         make_private_dirs(paths)  # recreate the (now empty) profile and staging dirs with 0700

@@ -86,6 +86,11 @@ class TestRestrictedSigninPaths:
         assert go(st, LOGOUT_OK, user=True).decision.kind is BROWSER
         assert go(st, LOGOUT_OK).decision.kind is BLOCK
 
+    def test_logout_link_opened_as_new_window_does_not_load_in_a_popup(self):
+        popup = new_page_state(PageKind.POPUP, None, ServiceId.TEAMS)
+        assert go(popup, LOGOUT_OK, typ=NavType.OTHER).decision.kind is not ALLOW
+        assert go(popup, SAML).decision.kind is ALLOW  # sign-in steps in a popup still work
+
     def test_logout_only_from_the_service_itself(self):
         foreign = commit(new_page_state(PageKind.SERVICE, ServiceId.TEAMS), EXAMPLE)  # not on its own host
         assert go(foreign, LOGOUT_OK, typ=NavType.OTHER).decision.kind is not SIGN_OUT
