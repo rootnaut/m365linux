@@ -301,8 +301,15 @@ class MainWindow(QMainWindow):
         self.resize(1280, 820)
 
         root = self.frame = ResizeFrame()
-        outer = self._outer = QVBoxLayout(root)
-        outer.setContentsMargins(RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER)
+        self._outer = QVBoxLayout(root)
+        self._outer.setContentsMargins(RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER)
+        # The content has its own cursor: otherwise it inherits the frame's resize arrow, which stays set when
+        # the pointer moves inward from the edge (the frame gets no further mouse events there).
+        content = QWidget()
+        content.setCursor(Qt.CursorShape.ArrowCursor)
+        self._outer.addWidget(content)
+        outer = QVBoxLayout(content)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         self.strip = RevealStrip(self.reveal_tabs)
         self.strip.hide()
