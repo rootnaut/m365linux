@@ -4,6 +4,7 @@ version = "0.1.0.dev0"
 description = "M365 Unified Secure Workspace for Linux: Teams, Outlook, Word, Excel, PowerPoint, OneDrive, SharePoint in one locked-down window"
 readme = "README.md"
 license = "GPL-3.0-or-later"
+authors = [{ name = "sysn00b" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "PySide6==6.12.0",  # ADR-0005 / ADR-0015: pinned, newest Qt minor

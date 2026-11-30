@@ -1,0 +1,70 @@
+name: m365linux
+title: M365 Linux
+base: core24
+adopt-info: m365linux
+summary: Unofficial Microsoft 365 desktop app - Teams, Outlook and Office in one window
+description: |
+  M365 Linux puts Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint in one
+  locked-down window. Only Microsoft 365 pages load inside; every navigation, popup, permission
+  and download passes the app's own gatekeeper, and everything else opens in your browser.
+
+  Unofficial app, not affiliated with Microsoft. Microsoft 365, Teams, Outlook, Word, Excel,
+  PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft group of companies.
+grade: devel # alpha: switch to stable for the first stable release
+confinement: strict
+license: GPL-3.0-or-later
+contact: https://github.com/sysn00b/m365linux/issues
+issues: https://github.com/sysn00b/m365linux/issues
+source-code: https://github.com/sysn00b/m365linux
+website: https://github.com/sysn00b/m365linux
+
+platforms:
+  amd64: # PySide6 6.12 wheels exist for x86_64 and aarch64; add arm64 once tested
+
+apps:
+  m365linux:
+    command: bin/m365linux
+    desktop: meta/gui/m365linux.desktop # from snap/gui/
+    common-id: m365linux
+    extensions: [gnome] # GTK/portal integration, fonts, Mesa (GPU) and the desktop launcher
+    plugs:
+      - browser-sandbox # Chromium's renderer sandbox (namespaces + seccomp), verified at start
+      - network
+      - audio-playback # calls, ringing
+      - audio-record # microphone (Teams only, asked first)
+      - camera # Teams only, asked first
+      - home # save downloads in ~/Downloads
+      - removable-media
+      - u2f-devices # security keys (FIDO2)
+      - screen-inhibit-control # keep the screen on during calls
+      - unity7 # tray icon (StatusNotifierItem)
+      - x11 # screen sharing works on X11 only (ADR-0015)
+
+plugs:
+  browser-sandbox:
+    interface: browser-support
+    allow-sandbox: true
+
+parts:
+  m365linux:
+    plugin: python
+    source: .
+    build-packages:
+      - python3-venv
+    stage-packages: # what the PyPI Qt WebEngine needs beyond the gnome extension
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-render-util0
+      - libxcb-xinerama0
+      - libxcb-xkb1
+      - libxkbcommon-x11-0
+      - libxkbfile1
+      - libxshmfence1
+      - libnss3
+      - libnspr4
+      - libasound2t64
+    override-pull: |
+      craftctl default
+      craftctl set version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
