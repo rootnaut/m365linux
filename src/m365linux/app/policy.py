@@ -263,6 +263,8 @@ class PolicyCoordinator:
             dest = r.parsed if kind is NavDecisionKind.OPEN_IN_SERVICE else None
             mail = r.decision.mail
             self._later(lambda: self._open_in_service(page, target, dest, mail))
+        elif kind is NavDecisionKind.SIGN_OUT:
+            self._later(lambda: self._sign_out(page))
         if r.org_candidate is not None:
             cand = r.org_candidate
             self._later(lambda: self._route(page, lambda o: o.on_org_candidate(page, cand)))
@@ -282,6 +284,12 @@ class PolicyCoordinator:
         if page not in self._pages or self._hooks is None or self._frozen:
             return
         self._hooks.open_in_service(target, url, mail if isinstance(mail, MailFields) else None)
+
+    def _sign_out(self, page: PageId) -> None:
+        """A service page's own sign-out (FN-POLC-02): the app's full sign-out, after the engine call returned."""
+        if page not in self._pages or self._hooks is None or self._frozen:
+            return
+        self._hooks.sign_out()
 
     def _route(self, page: PageId, fn: Callable[[PageOwner], None]) -> None:
         p = self._pages.get(page)

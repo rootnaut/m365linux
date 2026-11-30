@@ -63,6 +63,7 @@ BLOCK = NavDecisionKind.BLOCK
 BROWSER = NavDecisionKind.OPEN_IN_BROWSER
 IN_SERVICE = NavDecisionKind.OPEN_IN_SERVICE
 COMPOSE = NavDecisionKind.COMPOSE_MAIL
+SIGN_OUT = NavDecisionKind.SIGN_OUT
 
 
 # ---------------------------------------------------------------- FN-NAV-01
@@ -351,6 +352,8 @@ def _decide_signin(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navig
             # running sign-in session, and every return address must stay on our own hosts.
             if started and cat.return_targets_ok(u):
                 return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
+            if _service_logout(st, ctx, u, event):
+                return _result(SIGN_OUT, st, u)
             return _browser_or_block(click, st, u)
         own_redirect = event.nav_type is NavType.REDIRECT and not click and own
         own_signin_start = not click and own and cat.is_authorize_path(u)  # D-074 (Q-008 N-1)
@@ -361,6 +364,20 @@ def _decide_signin(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navig
             return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
     # A sign-in step we don't recognise stays in the app, blocked (and traced), never the browser (D-092).
     return _result(BLOCK, st, u)
+
+
+def _service_logout(st: NavState, ctx: NavContext, u: NormalizedUrl, event: NavigationEvent) -> bool:
+    """A service tab's own "Sign out" (Teams, Outlook menu). The page never loads the logout address: the app
+    runs its full sign-out (Microsoft logout from its own page, local wipe, restart), so the account really
+    changes. Only the service's own script or redirect may issue it: a logout *link* (say, posted in a chat)
+    keeps going to the browser, so nobody can wipe the session with a message."""
+    issuer = st.chain_host or st.committed_host
+    return (
+        st.page_kind is PageKind.SERVICE
+        and event.nav_type is not NavType.LINK
+        and cat.is_logout_path(u)
+        and issuer in _own_hosts(st, ctx)
+    )
 
 
 def _decide_utility(st: NavState, ctx: NavContext, u: NormalizedUrl, event: NavigationEvent) -> NavResult:

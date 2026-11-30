@@ -493,6 +493,15 @@ def is_restricted_signin_path(url: NormalizedUrl) -> bool:
     return is_sign_in_host(url) and any(seg in _RESTRICTED_SIGNIN_SEGMENTS for seg in path_segments(url.path))
 
 
+# shortcut: work/school sign-out only; add personal accounts (login.live.com) once a trace shows their address.
+_LOGOUT_SEGMENTS = frozenset({"logout", "uxlogout"})
+
+
+def is_logout_path(url: NormalizedUrl) -> bool:
+    """Microsoft's work/school sign-out endpoints (oauth2 logout, uxlogout)."""
+    return is_sign_in_host(url) and any(seg in _LOGOUT_SEGMENTS for seg in path_segments(url.path))
+
+
 def return_targets_ok(url: NormalizedUrl) -> bool:
     """Every post-logout / WS-Fed return address must be a secure catalogue service or sign-in host."""
     for name, value in query_params(url.query):

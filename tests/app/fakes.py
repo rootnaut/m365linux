@@ -333,9 +333,13 @@ class FakeHooks:
         self.opened: list[tuple[ServiceId, NormalizedUrl | None, MailFields | None]] = []
         self.observations: list[CommitObservation] = []
         self.pages: dict[ServiceId, PageId] = {}
+        self.sign_outs = 0
 
     def open_in_service(self, s: ServiceId, url: NormalizedUrl | None, compose: MailFields | None) -> None:
         self.opened.append((s, url, compose))
+
+    def sign_out(self) -> None:
+        self.sign_outs += 1
 
     def observation(self, obs: CommitObservation) -> None:
         self.observations.append(obs)
