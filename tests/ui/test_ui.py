@@ -444,7 +444,7 @@ class TestWindowPopupsAndViews:
         w.show_service(ServiceId.TEAMS, 1)
         assert w.windowTitle() == "Teams" and w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
         w.show_popup(2, "login.microsoftonline.com")
-        assert w._popups[2].windowTitle() == "login.microsoftonline.com — M365Linux"
+        assert w._popups[2].windowTitle() == "login.microsoftonline.com — M365 Linux"
         w._popups[2].close()  # user closes the popup → MOD-POLC is told
         assert closed == [2] and 2 not in w._popups
         w.show_popup(2, "login.microsoftonline.com")
