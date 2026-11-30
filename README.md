@@ -8,19 +8,15 @@
 **Unofficial desktop client for Microsoft 365.** Teams, Outlook, Word, Excel, PowerPoint, OneDrive and
 SharePoint in one app, for work/school and personal Microsoft accounts.
 
-> M365Linux is an independent open-source project and is **not affiliated with, endorsed or sponsored by
-> Microsoft**. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of
-> the Microsoft group of companies.
-
 ## Why
 
 - **One window, app tabs on top**: switch between Teams, Outlook and Office; tabs load when you open them and
   share one sign-in.
+- **Private by default**: ads and Microsoft telemetry are blocked inside the app; no telemetry of our own.
 - **Only Microsoft 365 loads inside**: every navigation, popup, permission and download passes a pure-Python
   gatekeeper; everything else opens in your browser or is blocked.
 - **Sign-in stays in the app**: work/school and personal accounts, MFA (Authenticator, codes, security keys /
   FIDO2), organisation sign-in pages.
-- **Private by default**: ads and Microsoft telemetry are blocked inside the app; no telemetry of our own.
 - **Sandboxed engine**: Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
 - **Desktop integration**: tray, notifications, Teams meeting links (`msteams:`), light/dark theme.
 
@@ -57,23 +53,20 @@ Requires Python 3.12, a Linux desktop (X11 or Wayland) and one system library Qt
 sudo apt install libxcb-cursor0
 ```
 
-With [uv](https://docs.astral.sh/uv/):
-
-```sh
-uv sync
-uv run m365linux                # start
-xvfb-run -a uv run pytest       # tests (writes a JUnit report to reports/junit.xml)
-uv run ruff check . && uv run mypy && uv run lint-imports
-```
-
-Or with plain pip:
+With pip (pinned versions, every download checked against its hash):
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -e . pytest pytest-qt pytest-cov ruff mypy import-linter
+.venv/bin/pip install --require-hashes -r requirements.txt -r requirements-dev.txt   # dev file: tests, lint
+.venv/bin/pip install --no-deps -e .
 .venv/bin/python -m m365linux   # start (add --trace to see what is allowed/blocked)
 xvfb-run -a .venv/bin/python -m pytest
+.venv/bin/ruff check . && .venv/bin/mypy && .venv/bin/lint-imports
 ```
+
+Or with [uv](https://docs.astral.sh/uv/): `uv sync`, then `uv run m365linux`. Dependencies are declared in
+`pyproject.toml`; after changing them, refresh the pinned files with
+`uv export --no-dev -o requirements.txt` and `uv export --only-dev -o requirements-dev.txt`.
 
 To build the snap: `snapcraft` in the project folder (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
 
@@ -93,10 +86,12 @@ M365Linux is free and open source. If it helps you, you can support its developm
 **[GitHub Sponsors](https://github.com/sponsors/sysn00b)**. GitHub takes no fee on sponsorships from
 personal accounts, so your support goes to the developer.
 
-## Credits
-
-- **[sysn00b](https://github.com/sysn00b)**: creator and maintainer.
-
 ## License
 
 [GPL-3.0](LICENSE).
+
+## Trademarks
+
+M365 Linux is an independent open-source project, not affiliated with, endorsed or sponsored by Microsoft.
+Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft
+group of companies.
