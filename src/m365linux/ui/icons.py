@@ -25,6 +25,11 @@ _PATHS: dict[str, str] = {
     "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     "logout": '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>',
     "offline": '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M3 3l18 18"/>',
+    # window controls (the window has no system title bar)
+    "minimize": '<path d="M6 12h12"/>',
+    "maximize": '<rect x="6" y="6" width="12" height="12" rx="1"/>',
+    "restore": '<rect x="6" y="9" width="9" height="9" rx="1"/><path d="M9 9V6h9v9h-3"/>',
+    "close": '<path d="M7 7l10 10M17 7L7 17"/>',
 }
 
 SERVICE_ICON = {
