@@ -1,0 +1,303 @@
+"""MOD-URL — URL normaliser (FN-URL-01…09). All functions are stateless helpers (ADR-0014).
+
+We rely on the engine's canonical (UTS-46, percent-encoded) form and reject anything
+that is not canonical instead of trying to repair it (CS-10).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import unicodedata
+from urllib.parse import quote, unquote
+
+from m365linux.domain.types import (
+    HandoffRejected,
+    InvalidMailto,
+    InvalidUrl,
+    MailFields,
+    NormalizedUrl,
+    OrgHosts,
+    Origin,
+    ServiceId,
+)
+
+MAX_URL = 2048  # hand-off, mailto and compose limit (FR-F7-23)
+MAX_PARSE_URL = 8192  # Microsoft sign-in URLs can be long (security review 2026-11-07)
+DEFAULT_PORTS = {"https": 443, "http": 80, "wss": 443, "ws": 80}
+_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.\-]*$")
+_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?$")
+_ALLOWED_SCHEMES = frozenset({"http", "https", "mailto"})
+# RFC 3986 unreserved + reserved; '%' kept so existing escapes are not double-encoded.
+_URI_SAFE = "-._~:/?#[]@!$&'()*+,;=%"
+
+
+def _bad_char(c: str) -> bool:
+    o = ord(c)
+    return o < 0x21 or 0x7F <= o <= 0x9F or c == "\\"
+
+
+def _valid_host(host: str) -> str:
+    if not host or "%" in host or not host.isascii():
+        raise InvalidUrl
+    if host.startswith("["):
+        if not host.endswith("]"):
+            raise InvalidUrl
+        try:
+            ipaddress.IPv6Address(host[1:-1])
+        except ValueError as e:
+            raise InvalidUrl from e
+        return host.lower()
+    host = host.lower()
+    if host.endswith("."):
+        host = host[:-1]
+    if not host or len(host) > 253:
+        raise InvalidUrl
+    for label in host.split("."):
+        if not _LABEL_RE.match(label):  # also rejects empty labels ("..") and '_'
+            raise InvalidUrl
+    return host
+
+
+def parse_url(raw: str) -> NormalizedUrl:
+    """FN-URL-01. Any problem raises ``InvalidUrl``."""
+    try:
+        return _parse(raw)
+    except InvalidUrl:
+        raise
+    except Exception as e:  # map every internal error (spec)
+        raise InvalidUrl from e
+
+
+def _parse(raw: str) -> NormalizedUrl:
+    if not isinstance(raw, str) or len(raw) > MAX_PARSE_URL or not raw.isascii() or any(_bad_char(c) for c in raw):
+        raise InvalidUrl
+    if raw in ("about:blank", "about:srcdoc"):
+        return NormalizedUrl("about", "", 0, raw[6:])
+    scheme, sep, rest = raw.partition(":")
+    if not sep or not _SCHEME_RE.match(scheme) or scheme == "about":
+        raise InvalidUrl
+    if scheme == "mailto":
+        rest, _, fragment = rest.partition("#")
+        path, _, query = rest.partition("?")
+        return NormalizedUrl("mailto", "", 0, path, query, fragment)
+    if not rest.startswith("//"):
+        raise InvalidUrl  # missing host (data:, javascript:, blob:, …)
+    rest = rest[2:]
+    end = len(rest)
+    for ch in "/?#":
+        i = rest.find(ch)
+        if i != -1:
+            end = min(end, i)
+    authority, tail = rest[:end], rest[end:]
+    if "@" in authority:
+        raise InvalidUrl
+    port_text = ""
+    if authority.startswith("["):
+        close = authority.find("]")
+        if close == -1:
+            raise InvalidUrl
+        host_text, after = authority[: close + 1], authority[close + 1 :]
+        if after:
+            if not after.startswith(":"):
+                raise InvalidUrl
+            port_text = after[1:]
+            if not port_text:
+                raise InvalidUrl
+    else:
+        host_text, colon, port_text = authority.partition(":")
+        if colon and not port_text:
+            raise InvalidUrl
+    host = _valid_host(host_text)
+    if port_text:
+        if not port_text.isdigit() or not port_text.isascii():
+            raise InvalidUrl
+        port = int(port_text)
+        if not 0 < port <= 65535:
+            raise InvalidUrl
+    else:
+        port = DEFAULT_PORTS.get(scheme, 0)
+    tail, _, fragment = tail.partition("#")
+    path, _, query = tail.partition("?")
+    if not path and scheme in ("http", "https"):
+        path = "/"
+    # Canonical URLs from the engine never contain dot segments; reject them (fail closed).
+    if any(seg in (".", "..") for seg in path.split("/")):
+        raise InvalidUrl
+    return NormalizedUrl(scheme, host, port, path, query, fragment)
+
+
+def host_in(url: NormalizedUrl, hosts: frozenset[str]) -> bool:
+    """FN-URL-02: exact host membership only."""
+    return url.host in hosts
+
+
+def is_allowed_scheme(url: NormalizedUrl) -> bool:
+    """FN-URL-03."""
+    return url.scheme in _ALLOWED_SCHEMES
+
+
+def is_secure_default(url: NormalizedUrl | Origin) -> bool:
+    """FN-URL-09."""
+    return url.scheme == "https" and url.port == 443
+
+
+def path_segments(path: str) -> tuple[str, ...]:
+    """Percent-decoded, case-folded, non-empty path segments (split before decoding)."""
+    return tuple(unquote(s).casefold() for s in path.split("/") if s)
+
+
+def query_params(query: str) -> list[tuple[str, str]]:
+    """Split on ``&`` and ``=`` **before** decoding; names case-folded (FN-CAT-11, FN-URL-04)."""
+    out: list[tuple[str, str]] = []
+    if not query:
+        return out
+    for part in query.split("&"):
+        if not part:
+            continue
+        name, _, value = part.partition("=")
+        out.append((unquote(name.replace("+", " ")).casefold(), unquote(value.replace("+", " "))))
+    return out
+
+
+# ---------------------------------------------------------------- mailto
+_ADDR_RE = re.compile(
+    r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)+$"
+)
+_STRIP_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp", "Cs", "Co"})
+
+
+def strip_controls(text: str) -> str:
+    return "".join(c for c in text if unicodedata.category(c) not in _STRIP_CATEGORIES)
+
+
+def _addresses(value: str) -> list[str]:
+    out = []
+    for piece in value.split(","):
+        addr = strip_controls(unquote(piece)).strip()
+        if not addr:
+            continue
+        if len(addr) > 254 or not _ADDR_RE.match(addr):
+            raise InvalidMailto
+        out.append(addr)
+    return out
+
+
+def parse_mailto(raw: str) -> MailFields:
+    """FN-URL-04."""
+    if not isinstance(raw, str) or len(raw) > MAX_URL or not raw.startswith("mailto:"):
+        raise InvalidMailto
+    rest = raw[len("mailto:") :].partition("#")[0]
+    addr_part, _, query = rest.partition("?")
+    to: list[str] = []
+    cc: list[str] = []
+    bcc: list[str] = []
+    subject: str | None = None
+    body: str | None = None
+    for piece in addr_part.split(","):
+        to.extend(_addresses(piece))
+    for name, value in query_params(query):
+        if name == "to":
+            to.extend(_addresses(value))
+        elif name == "cc":
+            cc.extend(_addresses(value))
+        elif name == "bcc":
+            bcc.extend(_addresses(value))
+        elif name == "subject" and subject is None:
+            subject = strip_controls(value)
+        elif name == "body" and body is None:
+            body = strip_controls(value)
+    subject = subject or ""
+    body = body or ""
+    if len(to) + len(cc) + len(bcc) > 20 or len(subject) > 255 or len(body) > 2000:
+        raise InvalidMailto
+    return MailFields(tuple(to), tuple(cc), tuple(bcc), subject, body)
+
+
+def build_compose_url(template: str, mail: MailFields) -> str:
+    """FN-URL-05: placeholder substitution; every field encoded with no safe characters."""
+    values = {
+        "{to}": ",".join(mail.to),
+        "{cc}": ",".join(mail.cc),
+        "{bcc}": ",".join(mail.bcc),
+        "{subject}": mail.subject,
+        "{body}": mail.body,
+    }
+    out = template
+    for key, value in values.items():
+        out = out.replace(key, quote(value, safe=""))  # braces get encoded → no re-substitution
+    if len(out) > MAX_URL:
+        raise InvalidMailto
+    return out
+
+
+def sanitize_for_handoff(url: NormalizedUrl) -> str:
+    """FN-URL-06: re-serialise an http(s) URL for the system browser."""
+    if url.scheme not in ("http", "https"):
+        raise HandoffRejected
+    port = "" if url.port == DEFAULT_PORTS[url.scheme] else f":{url.port}"
+    out = f"{url.scheme}://{url.host}{port}{quote(url.path, safe=_URI_SAFE.replace('?', '').replace('#', ''))}"
+    if url.query:
+        out += "?" + quote(url.query, safe=_URI_SAFE.replace("#", ""))
+    if url.fragment:
+        out += "#" + quote(url.fragment, safe=_URI_SAFE)
+    if len(out) > MAX_URL:
+        raise HandoffRejected
+    return out
+
+
+def serialise(u: NormalizedUrl) -> str:
+    """[helper] Exact inverse of ``parse_url`` for an already-normalised URL (the URL the app loads
+    is the URL its token was set for, by construction). Raises ``InvalidUrl`` above the parse limit."""
+    if not u.host:  # about:blank and other host-less URLs
+        out = f"{u.scheme}:{u.path}"
+    else:
+        port = "" if DEFAULT_PORTS.get(u.scheme) == u.port else f":{u.port}"
+        out = f"{u.scheme}://{u.host}{port}{u.path}"
+    if u.query:
+        out += "?" + u.query
+    if u.fragment:
+        out += "#" + u.fragment
+    if parse_url(out) != u:
+        raise InvalidUrl
+    return out
+
+
+# Document markers: SharePoint sharing-link markers [Known] and file extensions.
+# Exact markers are confirmed in SPIKE-001 round 2 (R8-1).
+_MARKERS = {":w:": ServiceId.WORD, ":x:": ServiceId.EXCEL, ":p:": ServiceId.POWERPOINT}
+_EXTENSIONS = {
+    "docx": ServiceId.WORD, "doc": ServiceId.WORD, "docm": ServiceId.WORD,
+    "xlsx": ServiceId.EXCEL, "xls": ServiceId.EXCEL, "xlsm": ServiceId.EXCEL,
+    "pptx": ServiceId.POWERPOINT, "ppt": ServiceId.POWERPOINT, "pptm": ServiceId.POWERPOINT,
+}  # fmt: skip
+
+
+def document_service(url: NormalizedUrl, org: OrgHosts | None) -> ServiceId | None:
+    """FN-URL-07."""
+    if org is None or not is_secure_default(url) or url.host not in (org.site_host, org.my_host):
+        return None
+    segs = path_segments(url.path)
+    if segs and segs[0] in _MARKERS:
+        return _MARKERS[segs[0]]
+    if segs:
+        ext = segs[-1].rpartition(".")[2] if "." in segs[-1] else ""
+        if ext in _EXTENSIONS:
+            return _EXTENSIONS[ext]
+    for name, value in query_params(url.query):
+        if name in ("file", "sourcedoc") and "." in value:
+            ext = value.rpartition(".")[2].casefold()
+            if ext in _EXTENSIONS:
+                return _EXTENSIONS[ext]
+    return None
+
+
+def parse_origin(raw: str) -> Origin:
+    """FN-URL-08: origin string from the engine; no path, query or fragment."""
+    u = parse_url(raw)
+    if u.scheme not in ("http", "https") or u.query or u.fragment:
+        raise InvalidUrl
+    tail = raw.split("//", 1)[1]
+    if "/" in tail and tail[tail.index("/") :] != "/":
+        raise InvalidUrl
+    return Origin(u.scheme, u.host, u.port)
