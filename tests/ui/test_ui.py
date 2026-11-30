@@ -247,6 +247,9 @@ class TestRedesign:
         assert f.edges_at(0, 300) == Qt.Edge.LeftEdge
         assert f.edges_at(f.width() - 1, f.height() - 1) == Qt.Edge.RightEdge | Qt.Edge.BottomEdge
         assert f.edges_at(400, 300) == Qt.Edge(0)  # inside: no resize
+        f.setCursor(Qt.CursorShape.SizeFDiagCursor)  # pointer was on the edge, then moved inward
+        assert w.topbar.cursor().shape() is Qt.CursorShape.ArrowCursor
+        assert w.stack.cursor().shape() is Qt.CursorShape.ArrowCursor
         w._max.click()
         qtbot.waitUntil(w.isMaximized, timeout=1000)
         assert w._outer.contentsMargins().left() == 0 and f.edges_at(0, 300) == Qt.Edge(0)
