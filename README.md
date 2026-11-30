@@ -74,7 +74,10 @@ m365linux --trace   # diagnostics for bug reports: shows what was allowed/blocke
 
 ## Contributing
 
-Running from source, tests and building the packages: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Help is welcome, with or without code: test the app on your distribution, ask and share in
+[Discussions](https://github.com/sysn00b/m365linux/discussions), report bugs in
+[Issues](https://github.com/sysn00b/m365linux/issues). How to do each, plus running from source,
+tests and building the packages: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
 
 ## Architecture
 
