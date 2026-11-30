@@ -94,9 +94,9 @@ _SERVICES = {
 
 _SIGNIN = SignInConfig(
     hosts=frozenset({"login.microsoftonline.com", "login.microsoft.com", "login.live.com"}),  # live: personal (D-092)
-    paths=(
+    paths=(  # /kmsi/$: the "Stay signed in?" form posts to the root, without a tenant
         "/*/oauth2/authorize", "/*/oauth2/v2.0/authorize", "/*/oauth2/logout", "/*/oauth2/v2.0/logout",
-        "/*/login", "/*/saml2", "/*/wsfed", "/*/reprocess", "/*/sas", "/*/kmsi", "/*/fido",
+        "/*/login", "/*/saml2", "/*/wsfed", "/*/reprocess", "/*/sas", "/*/kmsi", "/kmsi/$", "/*/fido",
         "/*/federation", "/*/resume", "/savedusers/$", "/appverify/$", "/forgetuser/$", "/*/uxlogout",
         "/oauth20_authorize.srf/$", "/ppsecure/post.srf/$", "/login.srf/$",  # personal accounts (D-092), R2
         "/Me.htm/$", "/Me.srf/$",  # account probe frame used by both account kinds (D-075)
