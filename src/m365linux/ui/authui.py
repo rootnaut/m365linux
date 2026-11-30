@@ -75,6 +75,10 @@ class SecurityKeyDialog(QDialog):
         self._ok = self._buttons.addButton("Continue", QDialogButtonBox.ButtonRole.AcceptRole)
         self._retry = self._buttons.addButton("Try again", QDialogButtonBox.ButtonRole.ActionRole)
         cancel = self._buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        # Enter in the PIN field (or on the account list) means Continue, never Cancel or Try again.
+        self._ok.setDefault(True)
+        for b in (self._retry, cancel):
+            b.setAutoDefault(False)
         self._ok.clicked.connect(self._continue)
         self._retry.clicked.connect(self._do_retry)
         cancel.clicked.connect(self.reject)

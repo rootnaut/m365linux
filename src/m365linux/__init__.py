@@ -1,7 +1,14 @@
-"""M365Linux — unofficial secure desktop client for Microsoft 365 on Linux."""
+"""M365 Linux: unofficial Microsoft 365 desktop application for Linux."""
 
-__version__ = "0.1.0.dev0"
+from importlib.metadata import PackageNotFoundError, version
 
-# Public repository, e.g. "https://github.com/<owner>/m365linux". Empty until it exists: crash records then
-# stay on this computer and the app never offers to report them (telemetry option A, D-099).
-PROJECT_URL = ""
+try:
+    __version__ = version("m365linux")  # one source: pyproject.toml, via the installed package
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "0.0.0"
+
+# Crash reports open a pre-filled issue here (the user sees and confirms the text first, D-099).
+PROJECT_URL = "https://github.com/sysn00b/m365linux"
+# Opt-in update check (D-079): a plain "X.Y.Z" file on main; the notice links to the latest release.
+VERSION_URL = "https://raw.githubusercontent.com/sysn00b/m365linux/main/VERSION"
+RELEASES_URL = f"{PROJECT_URL}/releases/latest"

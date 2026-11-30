@@ -1,7 +1,9 @@
 """MOD-UI — shell UI (FN-UI-01…06); implements ViewPort (P-04). Redesigned per D-086.
 
-Top tab bar (fixed, or auto-hide: hover the top edge or press F10), Fluent-style flat theme from
-``theme.py``, own icons. No address bar, no back/forward: the window only shows pages the core created.
+Frameless main window: the top tab bar (fixed, or auto-hide: hover the top edge or press F10) is the top of the
+window and carries its own minimise/maximise/close controls; its empty space moves the window and a thin edge
+resizes it, both through the window manager. Fluent-style flat theme from ``theme.py``, own icons.
+No address bar, no back/forward: the window only shows pages the core created.
 Popups stay hidden until MOD-POLC says a sign-in page committed and show their host in the title.
 Keyboard: Ctrl+1…7 switch apps, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
 """
@@ -11,9 +13,10 @@ from __future__ import annotations
 import html
 import logging
 from collections.abc import Callable
+from typing import ClassVar
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QEnterEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QCloseEvent, QEnterEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -57,6 +60,7 @@ DISCLAIMER = (
     "OneDrive and SharePoint are trademarks of the Microsoft group of companies."
 )
 HIDE_DELAY_MS = 700
+RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
 TAB_ICON = 22  # px; icon above a small label, like the Teams app rail
 
 
@@ -175,6 +179,86 @@ class TopBar(QFrame):
         self._on_leave()
         super().leaveEvent(e)
 
+    # No system title bar: the bar's empty space (logo, gaps) moves the window, like a title bar. The window
+    # manager does the move, so snapping and Wayland work; tab and icon buttons keep their clicks.
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        handle = self.window().windowHandle()
+        if e.button() is Qt.MouseButton.LeftButton and handle is not None and handle.startSystemMove():
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def mouseDoubleClickEvent(self, e: QMouseEvent) -> None:
+        if e.button() is Qt.MouseButton.LeftButton:
+            _toggle_maximized(self.window())
+            e.accept()
+            return
+        super().mouseDoubleClickEvent(e)
+
+
+def _toggle_maximized(w: QWidget) -> None:
+    if w.isMaximized():
+        w.showNormal()
+    else:
+        w.showMaximized()
+
+
+class ResizeFrame(QWidget):
+    """The window's root: its thin border resizes the frameless window through the window manager."""
+
+    _CURSORS: ClassVar[dict[Qt.Edge, Qt.CursorShape]] = {
+        Qt.Edge.LeftEdge: Qt.CursorShape.SizeHorCursor,
+        Qt.Edge.RightEdge: Qt.CursorShape.SizeHorCursor,
+        Qt.Edge.TopEdge: Qt.CursorShape.SizeVerCursor,
+        Qt.Edge.BottomEdge: Qt.CursorShape.SizeVerCursor,
+        Qt.Edge.LeftEdge | Qt.Edge.TopEdge: Qt.CursorShape.SizeFDiagCursor,
+        Qt.Edge.RightEdge | Qt.Edge.BottomEdge: Qt.CursorShape.SizeFDiagCursor,
+        Qt.Edge.RightEdge | Qt.Edge.TopEdge: Qt.CursorShape.SizeBDiagCursor,
+        Qt.Edge.LeftEdge | Qt.Edge.BottomEdge: Qt.CursorShape.SizeBDiagCursor,
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("ResizeFrame")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setMouseTracking(True)
+
+    def edges_at(self, x: int, y: int) -> Qt.Edge:
+        lay = self.layout()
+        m = lay.contentsMargins().left() if lay is not None else 0  # 0 when maximised: no resize edge
+        e = Qt.Edge(0)
+        if m:
+            if x < m:
+                e |= Qt.Edge.LeftEdge
+            elif x >= self.width() - m:
+                e |= Qt.Edge.RightEdge
+            if y < m:
+                e |= Qt.Edge.TopEdge
+            elif y >= self.height() - m:
+                e |= Qt.Edge.BottomEdge
+        return e
+
+    def mouseMoveEvent(self, e: QMouseEvent) -> None:
+        cursor = self._CURSORS.get(self.edges_at(int(e.position().x()), int(e.position().y())))
+        if cursor is None:
+            self.unsetCursor()
+        else:
+            self.setCursor(cursor)
+        super().mouseMoveEvent(e)
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        edges = self.edges_at(int(e.position().x()), int(e.position().y()))
+        handle = self.window().windowHandle()
+        if e.button() is Qt.MouseButton.LeftButton and edges != Qt.Edge(0) and handle is not None:
+            handle.startSystemResize(edges)
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def leaveEvent(self, e: QEvent) -> None:
+        self.unsetCursor()
+        super().leaveEvent(e)
+
 
 def _icon_button(name: str, accessible: str, tip: str) -> QToolButton:
     b = QToolButton()
@@ -211,13 +295,14 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._autohide = False
         self._vm: SidebarModel | None = None
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(APP_NAME)  # not shown on screen, but used by the task switcher and screen readers
         self.setWindowIcon(icon)
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)  # the purple tab bar is the top of the window
         self.resize(1280, 820)
 
-        root = QWidget()
-        outer = QVBoxLayout(root)
-        outer.setContentsMargins(0, 0, 0, 0)
+        root = self.frame = ResizeFrame()
+        outer = self._outer = QVBoxLayout(root)
+        outer.setContentsMargins(RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER, RESIZE_BORDER)
         outer.setSpacing(0)
         self.strip = RevealStrip(self.reveal_tabs)
         self.strip.hide()
@@ -235,6 +320,15 @@ class MainWindow(QMainWindow):
         self._signout.clicked.connect(self._cmd.sign_out)
         self._signout.setEnabled(False)
         for b in (self._perms, self._settings_btn, self._signout):
+            self.topbar.lay.addWidget(b)
+        self._min = _icon_button("minimize", "Minimise window", "Minimise")
+        self._max = _icon_button("maximize", "Maximise window", "Maximise")
+        self._close = _icon_button("close", "Close window (keeps running in the tray)", "Close")
+        self._min.clicked.connect(self.showMinimized)
+        self._max.clicked.connect(lambda: _toggle_maximized(self))
+        self._close.clicked.connect(self.close)
+        self.topbar.lay.addSpacing(12)
+        for b in (self._min, self._max, self._close):
             self.topbar.lay.addWidget(b)
         self.bar = MessageBar()
         outer.addWidget(self.bar)
@@ -345,7 +439,7 @@ class MainWindow(QMainWindow):
         plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
         self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
         self._welcome_logo.setStyleSheet(plate % (28, 12))  # Qt ignores a radius over half the size
-        for b in (self._perms, self._settings_btn, self._signout):
+        for b in (self._perms, self._settings_btn, self._signout, self._min, self._max, self._close):
             b.setIcon(icons.icon(str(b.property("icon_name")), t.bar_text))
         self._offline_icon.setPixmap(icons.icon("offline", t.muted, size=48).pixmap(48, 48))
         for popup in self._popups.values():
@@ -471,7 +565,9 @@ class MainWindow(QMainWindow):
         w.raise_()
 
     def bring_to_front(self) -> None:
-        self.showNormal()
+        # Un-minimise without showNormal(): that would also drop "maximised" (tray Show, second launch, links).
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
         self.raise_()
         self.activateWindow()
 
@@ -535,6 +631,18 @@ class MainWindow(QMainWindow):
     def _retry_offline(self) -> None:
         if self._offline_service is not None:
             self._cmd.retry(self._offline_service)
+
+    def changeEvent(self, e: QEvent) -> None:
+        if e.type() is QEvent.Type.WindowStateChange:
+            full = self.isMaximized() or self.isFullScreen()
+            m = 0 if full else RESIZE_BORDER
+            self._outer.setContentsMargins(m, m, m, m)
+            name, text = ("restore", "Restore") if self.isMaximized() else ("maximize", "Maximise")
+            self._max.setProperty("icon_name", name)
+            self._max.setToolTip(text)
+            self._max.setAccessibleName(f"{text} window")
+            self._max.setIcon(icons.icon(name, self._tokens.bar_text))
+        super().changeEvent(e)
 
     def closeEvent(self, e: QCloseEvent) -> None:
         if self._quitting or not self.tray.isVisible():

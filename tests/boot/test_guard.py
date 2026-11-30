@@ -218,6 +218,21 @@ def test_leftover_download_folders_are_cleared_at_start(tmp_path):
             os.close(res.lock_fd)
 
 
+def test_second_launch_leaves_the_running_apps_downloads_alone(tmp_path):
+    from m365linux.domain.paths import app_paths
+
+    env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": ""}
+    first = guard.run(["m365linux"], env, euid=os.getuid() or 1000)
+    try:
+        in_progress = os.path.join(app_paths(env).staging, "1")
+        os.makedirs(in_progress)
+        second = guard.run(["m365linux"], env, euid=os.getuid() or 1000)
+        assert second.refusal is guard.Refusal.ALREADY_RUNNING and os.path.isdir(in_progress)
+    finally:
+        if first.lock_fd is not None:
+            os.close(first.lock_fd)
+
+
 def test_one_teams_link_is_accepted_as_argument():
     link = "msteams:/l/meetup-join/19%3ameeting_abc%40thread.v2/0"
     assert (

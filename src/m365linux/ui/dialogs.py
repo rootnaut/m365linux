@@ -230,6 +230,16 @@ class Dialogs:
     def confirm_org(self, hosts: OrgHosts, on_answer: Callable[[bool], None]) -> None:
         self._question(message(MessageKey.ORG_CONFIRM, site=hosts.site_host), "Confirm", "Cancel", on_answer)
 
+    def confirm_sign_out(self, on_answer: Callable[[bool], None]) -> None:
+        m = UserMessage(
+            "Sign out of M365 Linux?",
+            "A Microsoft page asked to sign you out.",
+            "Signing out ends your session and removes the app's local data, so you can sign in again or with "
+            "another account.",
+            "Choose Cancel if you did not ask to sign out.",
+        )
+        self._question(m, "Sign out", "Cancel", on_answer)
+
     def ask_update_opt_in(self, on_answer: Callable[[bool], None]) -> None:
         m = UserMessage(
             "Check for updates?",

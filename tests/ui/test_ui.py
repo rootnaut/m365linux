@@ -233,6 +233,46 @@ class TestRedesign:
         assert all(b.parent() is w.topbar for b in tabs)
         assert tabs[1].accessibleName() == "Outlook, offline (Ctrl+2)" and not w._signout.isEnabled()
 
+    def test_frameless_window_has_its_own_controls_and_resize_edge(self, qtbot):
+        from PySide6.QtCore import Qt
+
+        from m365linux.ui.window import RESIZE_BORDER
+
+        w, _ = self.make(qtbot)
+        w.resize(800, 600)
+        w.show()
+        assert w.windowFlags() & Qt.WindowType.FramelessWindowHint
+        assert all(b.parent() is w.topbar for b in (w._min, w._max, w._close))
+        f = w.frame
+        assert f.edges_at(0, 300) == Qt.Edge.LeftEdge
+        assert f.edges_at(f.width() - 1, f.height() - 1) == Qt.Edge.RightEdge | Qt.Edge.BottomEdge
+        assert f.edges_at(400, 300) == Qt.Edge(0)  # inside: no resize
+        w._max.click()
+        qtbot.waitUntil(w.isMaximized, timeout=1000)
+        assert w._outer.contentsMargins().left() == 0 and f.edges_at(0, 300) == Qt.Edge(0)
+        assert w._max.toolTip() == "Restore"
+        w._max.click()
+        qtbot.waitUntil(lambda: not w.isMaximized(), timeout=1000)
+        assert w._outer.contentsMargins().left() == RESIZE_BORDER and w._max.toolTip() == "Maximise"
+
+    def test_bringing_back_keeps_a_maximised_window_maximised(self, qtbot):
+        w, _ = self.make(qtbot)
+        w.showMaximized()
+        qtbot.waitUntil(w.isMaximized, timeout=1000)
+        w.showMinimized()
+        w.bring_to_front()
+        qtbot.waitUntil(lambda: not w.isMinimized(), timeout=1000)
+        assert w.isMaximized()
+        w.hide()  # closed to the tray, then "Show"
+        w.bring_to_front()
+        assert w.isVisible() and w.isMaximized()
+
+    def test_close_button_closes_like_the_system_close(self, qtbot):
+        w, cmd = self.make(qtbot)
+        w.show()
+        w._close.click()  # no tray in the test display: closing quits through the app, as before
+        assert [c[0] for c in cmd.calls] == ["quit"]
+
     def test_autohide_collapses_reveals_and_alt(self, qtbot):
 
         w, _ = self.make(qtbot)
@@ -375,6 +415,20 @@ class TestSecurityKeyDialog:
         d._pin.setText("123456")
         d._ok.click()
         assert req.calls == [("pin", "123456")] and d._pin.text() == ""
+
+    def test_enter_in_pin_field_continues(self, qtbot):
+        from PySide6.QtCore import Qt
+
+        from m365linux.ui.authui import St
+
+        req = FakeAuthRequest(St.CollectPin, pin=self.pin())
+        d = self.make(qtbot, req)
+        d.show()
+        d._pin.setText("123456")
+        qtbot.keyClick(d._pin, Qt.Key.Key_Return)
+        assert req.calls == [("pin", "123456")]
+        # Explicit, whatever order the desktop puts the buttons in (GNOME puts Cancel first).
+        assert d._ok.isDefault() and not d._retry.autoDefault()
 
     def test_wrong_pin_shows_attempts_and_new_pin_must_match(self, qtbot):
         from m365linux.ui.authui import St

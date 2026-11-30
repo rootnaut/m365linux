@@ -286,10 +286,18 @@ class PolicyCoordinator:
         self._hooks.open_in_service(target, url, mail if isinstance(mail, MailFields) else None)
 
     def _sign_out(self, page: PageId) -> None:
-        """A service page's own sign-out (FN-POLC-02): the app's full sign-out, after the engine call returned."""
+        """A service page asked to sign out (FN-POLC-02). The page's logout never loads; the app's full sign-out
+        (with the local wipe) runs only after the user confirms: content inside the page, e.g. a frame sending the
+        whole page to the logout address, can trigger this too (security review 2026-11-30)."""
         if page not in self._pages or self._hooks is None or self._frozen:
             return
-        self._hooks.sign_out()
+        hooks = self._hooks
+
+        def answered(yes: bool) -> None:
+            if yes and not self._frozen:
+                hooks.sign_out()
+
+        self._dialogs.confirm_sign_out(answered)
 
     def _route(self, page: PageId, fn: Callable[[PageOwner], None]) -> None:
         p = self._pages.get(page)

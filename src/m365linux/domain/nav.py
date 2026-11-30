@@ -346,7 +346,9 @@ def _decide_signin(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navig
             PopupPhase.BLANK,
             PopupPhase.SIGNIN_COMMITTED,
         )
-        started = st.signin_session or st.chain_app_started or popup_ok
+        # A fresh popup may start a sign-in, never a logout: a clicked target=_blank logout link would sign the
+        # user out at Microsoft from inside the app (security review 2026-11-30).
+        started = st.signin_session or st.chain_app_started or (popup_ok and not cat.is_logout_path(u))
         if cat.is_restricted_signin_path(u):
             # SAML / WS-Fed / logout: no client-id check exists, so only app/popup-started flows or a
             # running sign-in session, and every return address must stay on our own hosts.

@@ -130,7 +130,7 @@ class AdBlocker(QWebEngineUrlRequestInterceptor):
         self.hosts: Counter[str] = Counter()  # --trace only: requests per host (names only), to find trackers
 
     def interceptRequest(self, info: QWebEngineUrlRequestInfo) -> None:
-        host = info.requestUrl().host()
+        host = info.requestUrl().host().rstrip(".").lower()  # "x.doubleclick.net." is the same host
         if trace.isEnabledFor(logging.INFO):
             self.hosts[host] += 1
             if sum(self.hosts.values()) % 25 == 0:

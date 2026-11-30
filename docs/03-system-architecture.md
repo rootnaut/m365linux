@@ -3,7 +3,7 @@
 - **Version:** 3.2 (REV-007: D-064…D-066 · REV-003: D-050…D-053 · REV-004: D-054…D-056 · REV-005: D-058…D-060)
 - **Status:** ✅ Approved (D-057; v3.1 refinements via D-058…D-060)
 - **Date:** 2026-11-04
-- **Related:** [01-requirements.md](01-requirements.md) v2.2, [02-use-cases.md](02-use-cases.md), [decisions/](decisions/README.md) ADR-0001…0013, reviews [REV-003](reviews/REV-003-architecture-review.md), [REV-004](reviews/REV-004-architecture-recheck.md)
+- **Related:** [04-security-architecture.md](04-security-architecture.md), [decision records](decisions/README.md) (ADR-0001 onwards). Requirement, use-case and review IDs (FR-…, UC-…, REV-…, D-…) refer to the project's internal planning records.
 
 Confidence tags: **[Verified]** checked in Qt documentation · **[Known]** · **[Unverified]** → SPIKE-001.
 

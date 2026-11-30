@@ -129,7 +129,11 @@ class WorkspaceCoordinator(BasePageOwner):
             self.open_link(link)
 
     def open_link(self, raw: str) -> None:
-        """A Teams meeting/chat link from another app (D-101): opens in the Teams tab, after start-up."""
+        """A Teams meeting/chat link from another app (D-101): opens in the Teams tab, after start-up.
+        An empty one means the app was simply started again (launcher, dock): show the window."""
+        if not raw:
+            self.show_window()
+            return
         if not self._gate_passed:
             self._pending_link = raw
             return

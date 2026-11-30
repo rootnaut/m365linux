@@ -54,3 +54,10 @@ uv run ruff check . && uv run mypy && uv run lint-imports                 # with
 - deb, rpm, Arch, AppImage and tar.gz: `bash packaging/build.sh`. Output goes to `dist/` (git-ignored); the
   recipes are in [packaging/](packaging/).
 - snap: `snapcraft pack` (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
+
+## Releasing
+
+1. Set the new version in `pyproject.toml`, `uv.lock` (the `m365linux` entry) and `VERSION`. A test fails
+   if `VERSION` and `pyproject.toml` differ; `VERSION` on `main` is what the app's update check reads.
+2. Merge into `main`, build with `bash packaging/build.sh`, and create a GitHub release tagged
+   `v<version>` with every file from `dist/` attached.

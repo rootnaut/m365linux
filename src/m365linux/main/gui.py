@@ -21,7 +21,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication
 
-from m365linux import PROJECT_URL, __version__
+from m365linux import PROJECT_URL, RELEASES_URL, VERSION_URL, __version__
 from m365linux.app.policy import PolicyCoordinator
 from m365linux.app.services import (
     SIGNOUT_FAILED_SUFFIX,
@@ -166,7 +166,8 @@ class CommandRelay:
 
 # ---------------------------------------------------------------- links from a second launch (D-101)
 class LinkServer(QObject):
-    """Receives one Teams link per connection from a second launch (``main._hand_to_running``).
+    """Receives one line per connection from a second launch (``main._hand_to_running``): a Teams link,
+    or an empty line when the app was simply started again.
 
     The socket lives in the private 0700 runtime folder (MOD-BOOT) and only the owner may connect; the
     text is untrusted anyway: at most 4 KB, and the core's ``meeting_link`` decides what opens."""
@@ -271,7 +272,7 @@ def build(
     policy = PolicyCoordinator(engine, window, dialogs, audit, browser, clock)
     policy_ref.append(policy)
     session = SessionService(files, audit, clock, restarter or Restarter(env=env), paths, window)
-    updates = UpdateService(net, window, browser, clock, __version__, "", "")  # disabled until the repo exists (D-079)
+    updates = UpdateService(net, window, browser, clock, __version__, VERSION_URL, RELEASES_URL)  # opt-in (D-079)
     home = env.get("HOME", "")
     issue_url = f"{PROJECT_URL}/issues/new" if PROJECT_URL else ""
     crash = CrashService(crash_store, dialogs, browser, audit, clock, (home,) if home else (), paths.runtime,
@@ -331,7 +332,7 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([sys.argv[0] if sys.argv else "m365linux"])  # user arguments never reach Qt
     app.setApplicationName("m365linux")
-    app.setApplicationDisplayName("M365 Linux")
+    # No display name: Qt would append " — M365 Linux" to every window title ("Settings — M365 Linux").
     app.setDesktopFileName("m365linux")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(icons.logo_icon())
