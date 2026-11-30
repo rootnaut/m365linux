@@ -100,7 +100,6 @@ class WorkspaceCoordinator(BasePageOwner):
         self._profile = profile
         self._ws = ws_domain.initial_workspace(settings.visible, settings.suspend_delay_s, profile.org is not None)
         self._p.set_context(profile.org, settings.office_in_app, settings.notifications)
-        self._p.set_keep_teams_active(settings.keep_teams_active)
         self._p.set_remembered(profile.remembered, self._remembered_changed)
         self._notify.set_enabled(settings.notifications)
 
@@ -218,8 +217,6 @@ class WorkspaceCoordinator(BasePageOwner):
         self._p.set_context(self._profile.org, new.office_in_app, new.notifications)
         if new.notifications != old.notifications:
             self._notify.set_enabled(new.notifications)
-        if new.keep_teams_active != old.keep_teams_active:
-            self._p.set_keep_teams_active(new.keep_teams_active)
         if new.autostart != old.autostart:
             try:
                 ok = self._platform.set_autostart(new.autostart)

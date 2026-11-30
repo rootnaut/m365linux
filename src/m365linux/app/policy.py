@@ -128,9 +128,6 @@ class PolicyCoordinator:
         self._office_in_app = office_in_app
         self._notifications = notifications  # FN-WSC-06: off → Teams/Outlook notifications DENY
 
-    def set_keep_teams_active(self, on: bool) -> None:
-        self._engine.set_keep_teams_active(on)  # applies from the next time a Teams page loads
-
     def set_remembered(
         self, r: RememberedPermissions, on_change: Callable[[RememberedPermissions], None] | None = None
     ) -> None:

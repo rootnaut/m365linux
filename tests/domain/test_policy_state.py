@@ -260,10 +260,6 @@ class TestWorkspace:
     def test_settings_round_trip(self):
         s, _ = workspace.validate_settings({"visible": ["teams", "word"], "update_opt_in": False})
         assert workspace.validate_settings(workspace.settings_to_raw(s)) == (s, ())
-        assert not s.keep_teams_active  # off unless the user turns it on
-        on, _ = workspace.validate_settings({"keep_teams_active": True})
-        assert on.keep_teams_active and workspace.validate_settings(workspace.settings_to_raw(on)) == (on, ())
-        assert workspace.validate_settings({"keep_teams_active": "yes"})[1] == ("keep_teams_active",)
 
 
 class TestTenant:

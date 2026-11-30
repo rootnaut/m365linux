@@ -476,7 +476,6 @@ class Settings:
     start_minimised: bool = False
     update_opt_in: bool | None = None
     tab_bar: str = "fixed"  # "fixed" | "autohide" (D-086)
-    keep_teams_active: bool = False  # opt-in: Teams does not switch to "Away" while the app is open
 
 
 @dataclass(frozen=True, slots=True)

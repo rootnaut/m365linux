@@ -123,8 +123,9 @@ class _Meta:
 
 
 KEEP_ACTIVE_NAME = "m365linux-keep-teams-active"
-# Teams sets "Away" when its page is hidden or idle. With the opt-in setting, Teams pages always see a visible,
-# focused window and a small sign of activity every 4 minutes. Teams hosts only (@match), main frame only.
+# Teams switches to "Away" when its page is hidden or sees no input for a while. Teams pages always see a visible,
+# focused window and a small sign of activity every 4 minutes, so the status changes only when the user changes it
+# (or Teams sets Busy for a meeting). Teams hosts only (@match), main frame only.
 _TEAMS_MATCHES = "".join(f"// @match https://{h}/*\n" for h in sorted(cat.get_service(ServiceId.TEAMS).hosts))
 KEEP_ACTIVE_JS = (
     "// ==UserScript==\n// @name m365linux-keep-teams-active\n" + _TEAMS_MATCHES
@@ -242,6 +243,13 @@ class QtEngine(QObject):
         p.setSpellCheckEnabled(False)
         p.setNotificationPresenter(self._present_notification)
         p.downloadRequested.connect(self._on_download)
+        keep = QWebEngineScript()
+        keep.setName(KEEP_ACTIVE_NAME)
+        keep.setSourceCode(KEEP_ACTIVE_JS)  # its @match lines limit it to Teams
+        keep.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        keep.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)  # must replace what Teams' own code reads
+        keep.setRunsOnSubFrames(False)
+        p.scripts().insert(keep)
         self._adblock = AdBlocker(self)  # kept referenced: the profile does not own it
         p.setUrlRequestInterceptor(self._adblock)
         s = p.settings()
@@ -360,19 +368,6 @@ class QtEngine(QObject):
         d = self._downloads.pop(request_id, None)
         if d is not None:
             d.cancel()
-
-    def set_keep_teams_active(self, on: bool) -> None:
-        scripts = self.profile.scripts()
-        for old in scripts.find(KEEP_ACTIVE_NAME):
-            scripts.remove(old)
-        if on:
-            s = QWebEngineScript()
-            s.setName(KEEP_ACTIVE_NAME)
-            s.setSourceCode(KEEP_ACTIVE_JS)  # its @match lines limit it to Teams
-            s.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-            s.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)  # must replace what Teams' own code reads
-            s.setRunsOnSubFrames(False)
-            scripts.insert(s)
 
     def engine_version(self) -> str:
         v: object = qWebEngineVersion()  # str at run time; the stub says bytes
