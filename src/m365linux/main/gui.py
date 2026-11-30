@@ -331,7 +331,7 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([sys.argv[0] if sys.argv else "m365linux"])  # user arguments never reach Qt
     app.setApplicationName("m365linux")
-    app.setApplicationDisplayName("M365Linux")
+    app.setApplicationDisplayName("M365 Linux")
     app.setDesktopFileName("m365linux")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(icons.logo_icon())

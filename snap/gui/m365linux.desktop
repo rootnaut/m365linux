@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=M365Linux
-GenericName=Workspace for Microsoft 365 (unofficial)
-Comment=Teams, Outlook and Office in one secure window. Not affiliated with Microsoft.
+Name=M365 Linux
+GenericName=Microsoft 365 Client
+Comment=Unofficial Microsoft 365 desktop application for Linux
 Exec=m365linux %u
 Icon=${SNAP}/meta/gui/m365linux.png
 Terminal=false

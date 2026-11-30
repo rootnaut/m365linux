@@ -51,7 +51,7 @@ from m365linux.ui.theme import ANIM_MS, LIGHT, Tokens, palette, stylesheet
 
 log = logging.getLogger(__name__)
 
-APP_NAME = "M365Linux"
+APP_NAME = "M365 Linux"
 DISCLAIMER = (
     "Unofficial app, not affiliated with Microsoft. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, "
     "OneDrive and SharePoint are trademarks of the Microsoft group of companies."

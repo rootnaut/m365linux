@@ -2,14 +2,20 @@ name: m365linux
 title: M365 Linux
 base: core24
 adopt-info: m365linux
-summary: Unofficial Microsoft 365 desktop app - Teams, Outlook and Office in one window
+summary: Unofficial Microsoft 365 desktop application for Linux
 description: |
-  M365 Linux puts Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint in one
-  locked-down window. Only Microsoft 365 pages load inside; every navigation, popup, permission
-  and download passes the app's own gatekeeper, and everything else opens in your browser.
+  M365 Linux brings Microsoft Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint
+  together in a single desktop application, with one sign-in for work, school and personal accounts.
 
-  Unofficial app, not affiliated with Microsoft. Microsoft 365, Teams, Outlook, Word, Excel,
-  PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft group of companies.
+  Built with security and privacy in mind: only Microsoft 365 services load inside the application,
+  every navigation, permission and download is checked before it is allowed, advertising and
+  telemetry are blocked, and the browser engine runs in a verified sandbox. Links to other websites
+  open in your default browser.
+
+  Features include desktop notifications, a system tray icon, Teams meeting links, security keys
+  (FIDO2) and light and dark themes.
+
+  M365 Linux is an independent project and is not affiliated with or endorsed by Microsoft.
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
