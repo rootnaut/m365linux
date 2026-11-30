@@ -72,6 +72,7 @@ class FakeEngine:
         self.loads: list[tuple[PageId, str]] = []
         self.lifecycle: list[tuple[PageId, bool]] = []
         self.closed: list[PageId] = []
+        self.keep_teams_active: list[bool] = []
         self.answers: list[tuple[PageId, int, bool]] = []
         self.cancelled: list[int] = []
 
@@ -98,6 +99,9 @@ class FakeEngine:
 
     def cancel_download(self, request_id: int) -> None:
         self.cancelled.append(request_id)
+
+    def set_keep_teams_active(self, on: bool) -> None:
+        self.keep_teams_active.append(on)
 
     def engine_version(self) -> str:
         return "6.12.0"

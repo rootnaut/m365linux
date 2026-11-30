@@ -33,6 +33,7 @@ from PySide6.QtWebEngineCore import (
     QWebEnginePage,
     QWebEnginePermission,
     QWebEngineProfile,
+    QWebEngineScript,
     QWebEngineSettings,
     QWebEngineUrlRequestInfo,
     QWebEngineUrlRequestInterceptor,
@@ -119,6 +120,29 @@ class _Meta:
     allowed: list[str] = field(default_factory=list)  # recently ALLOWed main-frame URLs
     committed_origin: str | None = None
     reported_pid: int = 0
+
+
+KEEP_ACTIVE_NAME = "m365linux-keep-teams-active"
+# Teams sets "Away" when its page is hidden or idle. With the opt-in setting, Teams pages always see a visible,
+# focused window and a small sign of activity every 4 minutes. Teams hosts only (@match), main frame only.
+_TEAMS_MATCHES = "".join(f"// @match https://{h}/*\n" for h in sorted(cat.get_service(ServiceId.TEAMS).hosts))
+KEEP_ACTIVE_JS = (
+    "// ==UserScript==\n// @name m365linux-keep-teams-active\n" + _TEAMS_MATCHES
+    + "// @run-at document-start\n// ==/UserScript==\n"
+    + """(() => {
+  const D = Document.prototype;
+  const fixed = (obj, name, value) => Object.defineProperty(obj, name, { configurable: true, get: () => value });
+  fixed(D, "hidden", false);
+  fixed(D, "webkitHidden", false);
+  fixed(D, "visibilityState", "visible");
+  fixed(D, "webkitVisibilityState", "visible");
+  D.hasFocus = () => true;
+  const stop = (e) => { if (e.target === window || e.target === document) e.stopImmediatePropagation(); };
+  for (const t of ["visibilitychange", "webkitvisibilitychange", "blur"]) window.addEventListener(t, stop, true);
+  setInterval(() => document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })), 240000);
+})();
+"""
+)
 
 
 class AdBlocker(QWebEngineUrlRequestInterceptor):
@@ -336,6 +360,19 @@ class QtEngine(QObject):
         d = self._downloads.pop(request_id, None)
         if d is not None:
             d.cancel()
+
+    def set_keep_teams_active(self, on: bool) -> None:
+        scripts = self.profile.scripts()
+        for old in scripts.find(KEEP_ACTIVE_NAME):
+            scripts.remove(old)
+        if on:
+            s = QWebEngineScript()
+            s.setName(KEEP_ACTIVE_NAME)
+            s.setSourceCode(KEEP_ACTIVE_JS)  # its @match lines limit it to Teams
+            s.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            s.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)  # must replace what Teams' own code reads
+            s.setRunsOnSubFrames(False)
+            scripts.insert(s)
 
     def engine_version(self) -> str:
         v: object = qWebEngineVersion()  # str at run time; the stub says bytes

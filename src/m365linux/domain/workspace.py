@@ -152,7 +152,7 @@ def apply_settings(
     return out, tuple(actions)
 
 
-_BOOL_FIELDS = ("notifications", "office_in_app", "autostart", "start_minimised")
+_BOOL_FIELDS = ("notifications", "office_in_app", "autostart", "start_minimised", "keep_teams_active")
 
 
 TAB_BAR_MODES = ("fixed", "autohide")  # D-086
@@ -224,4 +224,5 @@ def settings_to_raw(s: Settings) -> dict[str, object]:
         "start_minimised": s.start_minimised,
         "update_opt_in": s.update_opt_in,
         "tab_bar": s.tab_bar,
+        "keep_teams_active": s.keep_teams_active,
     }

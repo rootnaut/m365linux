@@ -289,6 +289,15 @@ class TestWorkspace:
         assert w.notify.enabled[-1] is False and w.platform.autostart == [True]
         assert w.page(ServiceId.WORD) is None and "SETTINGS_CHANGED" in w.audit.types()
 
+    def test_keep_teams_active_reaches_the_engine(self):
+        w, _ = self.signed_in()
+        assert w.engine.keep_teams_active[-1] is False  # applied at start, off by default
+        w.ws.apply_settings({"keep_teams_active": True})
+        assert w.engine.keep_teams_active[-1] is True
+        before = len(w.engine.keep_teams_active)
+        w.ws.apply_settings({"keep_teams_active": True, "notifications": False})
+        assert len(w.engine.keep_teams_active) == before  # unchanged: not re-applied
+
     def test_revoke_permission_persists(self):
         w, teams = self.signed_in()
         w.policy.decide_permission(teams, 1, "https://teams.microsoft.com", PermissionType.MIC)

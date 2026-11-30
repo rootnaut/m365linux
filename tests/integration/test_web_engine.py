@@ -143,6 +143,18 @@ def engine(qapp, tmp_path):
         e.close_page(pid)
 
 
+def test_keep_teams_active_script_is_added_and_removed(engine):
+    from m365linux.infra.web import KEEP_ACTIVE_NAME
+
+    e, _, _ = engine
+    e.set_keep_teams_active(True)
+    e.set_keep_teams_active(True)  # applying twice keeps one script
+    found = e.profile.scripts().find(KEEP_ACTIVE_NAME)
+    assert len(found) == 1 and "@match https://teams.microsoft.com/*" in found[0].sourceCode()
+    e.set_keep_teams_active(False)
+    assert e.profile.scripts().find(KEEP_ACTIVE_NAME) == []
+
+
 def test_own_load_is_typed_and_commits(qtbot, engine, server):
     e, policy, events = engine
     pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)

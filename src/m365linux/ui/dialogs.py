@@ -414,9 +414,13 @@ class SettingsDialog(QDialog):
         self.autostart = QCheckBox("Start with my desktop")
         self.start_minimised = QCheckBox("Start in the tray")
         self.updates = QCheckBox("Check once a day for a new version")
+        self.keep_active = QCheckBox("Keep my Teams status active while the app is open")
+        self.keep_active.setToolTip("Teams does not switch you to Away while the app runs, even in the tray. "
+                                    "Applies the next time Teams loads.")
         for cb, on in ((self.office_in_app, current.office_in_app), (self.notifications, current.notifications),
                        (self.autostart, current.autostart), (self.start_minimised, current.start_minimised),
-                       (self.updates, bool(current.update_opt_in))):  # fmt: skip
+                       (self.updates, bool(current.update_opt_in)),
+                       (self.keep_active, current.keep_teams_active)):  # fmt: skip
             cb.setChecked(on)
             lay.addWidget(cb)
         row = QHBoxLayout()
@@ -449,6 +453,7 @@ class SettingsDialog(QDialog):
             update_opt_in=self.updates.isChecked(),
             suspend_delay_s=self.suspend.value() * 60,
             tab_bar="autohide" if self.autohide.isChecked() else "fixed",
+            keep_teams_active=self.keep_active.isChecked(),
         )
 
     def _save(self) -> None:
