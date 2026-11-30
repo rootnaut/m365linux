@@ -38,7 +38,7 @@ def _hand_to_running(path: str, link: str) -> int:
             s.connect(path)
             s.sendall(link.encode("utf-8") + b"\n")
     except OSError:
-        print("m365linux: the running app did not accept the link. Try again in a moment.", file=sys.stderr)
+        print("m365linux: the running app did not respond. Try again in a moment.", file=sys.stderr)
         return EXIT_REFUSED
     return 0
 
@@ -48,8 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     """``argv`` is the full argument vector including the program name, as MOD-BOOT expects."""
     logging.basicConfig(level=logging.WARNING, format="m365linux: %(levelname)s %(name)s: %(message)s")
     res = guard.run(list(sys.argv) if argv is None else argv)
-    if res.refusal is guard.Refusal.ALREADY_RUNNING and res.open_url and res.paths is not None:
-        return _hand_to_running(res.paths.link_socket, res.open_url)
+    gui_mode = res.mode in (guard.Mode.NORMAL, guard.Mode.TRACE)
+    if res.refusal is guard.Refusal.ALREADY_RUNNING and gui_mode and res.paths is not None:
+        # Launcher or dock click while the app sits in the tray: an empty line just shows its window.
+        return _hand_to_running(res.paths.link_socket, res.open_url or "")
     if res.refusal is not None:
         print(f"m365linux: {_REFUSALS.get(res.refusal, 'refused to start')}", file=sys.stderr)
         return EXIT_REFUSED

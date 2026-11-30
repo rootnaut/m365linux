@@ -152,3 +152,9 @@ def test_second_launch_hands_link_to_running_app(qtbot, tmp_path):
     t.join(5)
     assert codes == [0]
     assert _hand_to_running(str(tmp_path / "nobody.sock"), link) != 0
+    # Started again from the menu or dock while in the tray: an empty line (the app then shows its window).
+    t = threading.Thread(target=lambda: codes.append(_hand_to_running(path, "")))
+    t.start()
+    qtbot.waitUntil(lambda: got == [link, ""], timeout=5000)
+    t.join(5)
+    assert codes[-1] == 0

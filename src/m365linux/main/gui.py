@@ -166,7 +166,8 @@ class CommandRelay:
 
 # ---------------------------------------------------------------- links from a second launch (D-101)
 class LinkServer(QObject):
-    """Receives one Teams link per connection from a second launch (``main._hand_to_running``).
+    """Receives one line per connection from a second launch (``main._hand_to_running``): a Teams link,
+    or an empty line when the app was simply started again.
 
     The socket lives in the private 0700 runtime folder (MOD-BOOT) and only the owner may connect; the
     text is untrusted anyway: at most 4 KB, and the core's ``meeting_link`` decides what opens."""
@@ -347,6 +348,12 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     tick = QTimer()
     tick.timeout.connect(lambda: None)
     tick.start(250)
-    links = LinkServer(paths.link_socket, w.workspace.open_link)  # noqa: F841 (kept alive)
+    def from_second_launch(raw: str) -> None:  # a Teams link, or "" = the user started the app again
+        if raw:
+            w.workspace.open_link(raw)
+        else:
+            w.window.bring_to_front()
+
+    links = LinkServer(paths.link_socket, from_second_launch)  # noqa: F841 (kept alive)
     start(w, res.removed_env_names, res.wipe_status is guard.WipeStatus.FAILED, res.open_url)
     return app.exec()
