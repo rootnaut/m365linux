@@ -21,12 +21,6 @@ accounts, and everything outside Microsoft 365 goes to your own browser or is bl
 - **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
 - **Fits the desktop.** Tray icon, notifications, Teams meeting links (`msteams:`) and light/dark theme.
 
-Status: **alpha**. Known limits:
-
-- Screen sharing works on X11 only: the Qt build from PyPI has no PipeWire ([ADR-0015](docs/decisions/ADR-0015-pypi-wheels-x11-screen-share.md)).
-- OneDrive and SharePoint stay greyed out for now: the lookup of your organisation's SharePoint address is
-  blocked partway through sign-in. A fix is in progress.
-
 ## Install
 
 M365Linux will be published as a ready-to-install package. No Python or terminal needed:
@@ -115,9 +109,3 @@ personal accounts, so your support goes to the developer.
 ## License
 
 [GPL-3.0](LICENSE).
-
-## Trademarks
-
-M365 Linux is an independent open-source project, not affiliated with, endorsed or sponsored by Microsoft.
-Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft
-group of companies.
