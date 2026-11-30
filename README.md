@@ -86,10 +86,6 @@ uv run ruff check . && uv run mypy && uv run lint-imports                 # with
 .venv/bin/ruff check . && .venv/bin/mypy && .venv/bin/lint-imports      # with pip
 ```
 
-## Build the snap
-
-`snapcraft` in the project folder (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
-
 ## Architecture
 
 ![M365Linux architecture](docs/architecture.png)
