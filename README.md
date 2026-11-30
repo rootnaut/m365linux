@@ -7,8 +7,6 @@ and SharePoint in one locked-down window, for work/school and personal Microsoft
 > Microsoft**. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of
 > the Microsoft group of companies.
 
-![M365Linux welcome screen](docs/screenshots/welcome-light.png)
-
 ## Why
 
 - **One window, app tabs on top**: switch between Teams, Outlook and Office; tabs load when you open them and
