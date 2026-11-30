@@ -3,19 +3,15 @@
 **Unofficial desktop client for Microsoft 365 on Linux.** Teams, Outlook, Word, Excel, PowerPoint, OneDrive
 and SharePoint in one locked-down window, for work/school and personal Microsoft accounts.
 
-> M365Linux is an independent open-source project and is **not affiliated with, endorsed or sponsored by
-> Microsoft**. Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of
-> the Microsoft group of companies.
-
 ## Why
 
 - **One window, app tabs on top**: switch between Teams, Outlook and Office; tabs load when you open them and
   share one sign-in.
+- **Private by default**: ads and Microsoft telemetry are blocked inside the app; no telemetry of our own.
 - **Only Microsoft 365 loads inside**: every navigation, popup, permission and download passes a pure-Python
   gatekeeper; everything else opens in your browser or is blocked.
 - **Sign-in stays in the app**: work/school and personal accounts, MFA (Authenticator, codes, security keys /
   FIDO2), organisation sign-in pages.
-- **Private by default**: ads and Microsoft telemetry are blocked inside the app; no telemetry of our own.
 - **Sandboxed engine**: Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
 - **Desktop integration**: tray, notifications, Teams meeting links (`msteams:`), light/dark theme.
 
@@ -49,3 +45,9 @@ uv run ruff check . && uv run mypy && uv run lint-imports
 ## License
 
 [GPL-3.0](LICENSE).
+
+## Trademarks
+
+M365 Linux is an independent open-source project, not affiliated with, endorsed or sponsored by Microsoft.
+Microsoft 365, Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint are trademarks of the Microsoft
+group of companies.
