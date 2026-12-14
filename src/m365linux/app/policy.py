@@ -73,6 +73,11 @@ class _Page:
     popups: set[PageId] = field(default_factory=set)
 
 
+def _download_helper(p: _Page) -> bool:
+    """ADR-0018: the hidden page that fetches a file of the organisation for the right-click Download."""
+    return p.kind is PageKind.UTILITY and p.state.purpose is UtilityPurpose.DOWNLOAD
+
+
 @dataclass
 class _Ask:
     request_id: int
@@ -506,6 +511,7 @@ class PolicyCoordinator:
             p = self._pages.get(page)
             ok = p is not None and p.kind is PageKind.SERVICE and not self._frozen
             ok = ok and p is not None and p.service is not None
+            ok = ok or (p is not None and not self._frozen and _download_helper(p))  # ADR-0018
             if ok:
                 self._admitted[request_id] = page
                 return True
@@ -652,6 +658,35 @@ class PolicyCoordinator:
             return
         if self._downloads is not None:
             self._downloads.on_staged(request_id, staged_path, suggested_name)
+        self._close_download_helper(page)
+
+    def download_failed(self, request_id: int) -> None:
+        page = self._admitted.pop(request_id, None)
+        if page is not None:
+            self._close_download_helper(page)
+
+    # ------------------------------------------------------------ right-click Download (ADR-0018)
+    def download(self, page: PageId, url: str) -> None:
+        """Any other link: what it points to, as "Save link" did."""
+        if page not in self._pages or self._frozen:
+            return
+        try:
+            self._engine.download(page, url)
+        except Exception:
+            log.warning("download did not start")
+
+    def close_unless_downloading(self, page: PageId) -> bool:
+        """A download helper page with no file on the way is closed (True)."""
+        p = self._pages.get(page)
+        if p is None or not _download_helper(p) or page in self._admitted.values():
+            return False
+        self.close_page(page)
+        return True
+
+    def _close_download_helper(self, page: PageId) -> None:
+        p = self._pages.get(page)
+        if p is not None and _download_helper(p):
+            self.close_page(page)
 
     def notification_clicked(self, service: ServiceId) -> None:
         if self._hooks is not None and isinstance(service, ServiceId):

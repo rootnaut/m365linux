@@ -406,6 +406,12 @@ class QtEngine(QObject):
         if d is not None:
             d.cancel()
 
+    def download(self, page: PageId, url: str) -> None:
+        p = self._pages.get(page)
+        if p is None:
+            raise ValueError("unknown_page")
+        p.download(QUrl(url, QUrl.ParsingMode.StrictMode))  # through _on_download: admitted, staged, then asked
+
     def engine_version(self) -> str:
         v: object = qWebEngineVersion()  # str at run time; the stub says bytes
         return v if isinstance(v, str) else bytes(v).decode("ascii", "replace")  # type: ignore[call-overload]
@@ -661,6 +667,7 @@ class QtEngine(QObject):
         elif st in (S.DownloadCancelled, S.DownloadInterrupted):
             self._downloads.pop(rid, None)
             shutil.rmtree(folder, ignore_errors=True)
+            self._event(lambda ev: ev.download_failed(rid))
 
     # ------------------------------------------------------------ notifications (MOD-NOTIF)
     def _present_notification(self, n: QWebEngineNotification) -> None:

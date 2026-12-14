@@ -74,6 +74,7 @@ class FakeEngine:
         self.closed: list[PageId] = []
         self.answers: list[tuple[PageId, int, bool]] = []
         self.cancelled: list[int] = []
+        self.downloads: list[tuple[PageId, str]] = []
 
     def create_page(self, kind: PageKind, service: ServiceId | None, purpose: UtilityPurpose | None = None) -> PageId:
         self._next += 1
@@ -98,6 +99,9 @@ class FakeEngine:
 
     def cancel_download(self, request_id: int) -> None:
         self.cancelled.append(request_id)
+
+    def download(self, page: PageId, url: str) -> None:
+        self.downloads.append((page, url))
 
     def engine_version(self) -> str:
         return "6.12.0"

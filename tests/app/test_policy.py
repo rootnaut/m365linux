@@ -340,6 +340,48 @@ class TestOtherDecisions:
         util = rig.p.create_page(PageKind.UTILITY, rig.owner, purpose=UtilityPurpose.SIGN_OUT)
         assert rig.p.admit_download(util, 7) is False
 
+    def test_download_helper_page(self, rig):  # ADR-0018: admitted, and closed once its file is done
+        staged = []
+
+        class Sink:
+            def on_staged(self, rid, path, name):
+                staged.append((rid, name))
+
+            def refuse(self, rid, path):
+                staged.append(("refuse", rid))
+
+            def cancel_all(self):
+                pass
+
+        rig.p.set_downloads(Sink())
+        helper = rig.p.create_page(PageKind.UTILITY, rig.owner, purpose=UtilityPurpose.DOWNLOAD)
+        lookup = rig.p.create_page(PageKind.UTILITY, rig.owner, purpose=UtilityPurpose.ORG_LOOKUP)
+        assert rig.p.admit_download(lookup, 1) is False
+        assert rig.p.admit_download(helper, 2) is True
+        assert rig.p.close_unless_downloading(helper) is False  # its file is on the way
+        rig.p.download_staged(2, "/stage/2/download", "Deck.pptx")
+        assert staged == [(2, "Deck.pptx")] and helper in rig.engine.closed
+
+        failed = rig.p.create_page(PageKind.UTILITY, rig.owner, purpose=UtilityPurpose.DOWNLOAD)
+        assert rig.p.admit_download(failed, 3) is True
+        rig.p.download_failed(3)
+        assert failed in rig.engine.closed and rig.p.close_unless_downloading(failed) is False  # already gone
+
+        idle = rig.p.create_page(PageKind.UTILITY, rig.owner, purpose=UtilityPurpose.DOWNLOAD)
+        assert rig.p.close_unless_downloading(idle) is True and idle in rig.engine.closed
+        assert rig.p.close_unless_downloading(lookup) is False  # only download helpers
+
+        page = rig.teams()
+        assert rig.p.admit_download(page, 4) is True
+        rig.p.download_failed(4)
+        assert page not in rig.engine.closed  # a service page stays
+
+    def test_plain_download_of_a_link(self, rig):  # ADR-0018: what "Save link" did
+        page = rig.teams()
+        rig.p.download(page, "https://example.com/report.pdf")
+        rig.p.download(999, "https://example.com/x.pdf")  # unknown page: nothing
+        assert rig.engine.downloads == [(page, "https://example.com/report.pdf")]
+
     def test_engine_dialogs_only_on_visible_service_pages(self, rig):
         shown, hidden = rig.teams(), rig.teams(shown=False)
         assert rig.p.allow_engine_dialog(shown) is True

@@ -103,7 +103,7 @@ class FakePolicy:
 
 class FakeEvents:
     def __init__(self):
-        self.commits, self.loads, self.renderers, self.staged = [], [], [], []
+        self.commits, self.loads, self.renderers, self.staged, self.failed = [], [], [], [], []
 
     def page_committed(self, page, ev):
         self.commits.append(ev.url)
@@ -119,6 +119,9 @@ class FakeEvents:
 
     def download_staged(self, *a):
         self.staged.append(a)
+
+    def download_failed(self, rid):
+        self.failed.append(rid)
 
     def notification_clicked(self, s):
         pass
@@ -376,6 +379,27 @@ def test_download_admitted_is_staged_in_its_own_folder(qtbot, engine, server, tm
     rid, path, name = events.staged[0]
     assert path == str(tmp_path / "s" / str(rid) / "download") and name
     assert (tmp_path / "s" / str(rid) / "download").read_bytes().startswith(b"<html>")
+
+
+def test_download_of_a_link_goes_the_same_way(qtbot, engine, server, tmp_path):  # ADR-0018: right-click Download
+    e, policy, events = engine
+    policy.admit = True
+    pid = _loaded(qtbot, e, server)
+    e.download(pid, server + "/allowed2")
+    qtbot.waitUntil(lambda: bool(events.staged), timeout=15000)
+    rid, path, _name = events.staged[0]
+    assert path == str(tmp_path / "s" / str(rid) / "download")
+
+
+def test_broken_download_is_reported(engine, tmp_path):  # the policy closes a download helper page on it
+    from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+
+    e, _policy, events = engine
+    folder = tmp_path / "s" / "9"
+    folder.mkdir(parents=True)
+    e._downloads[9] = Fake()
+    e._on_download_state(9, Fake(), str(folder), QWebEngineDownloadRequest.DownloadState.DownloadInterrupted)
+    assert events.failed == [9] and 9 not in e._downloads and not folder.exists()
 
 
 def test_download_refused_never_touches_disk(qtbot, engine, server, tmp_path):

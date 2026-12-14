@@ -103,7 +103,7 @@ flowchart LR
 
 **Shared domain types** are defined once in `m365ws/domain/types.py` (see 08 §0), incl. `NavigationEvent`, `NewWindowEvent`, `CommitEvent`, `Origin`, `AuditIntent`.
 
-**Page kinds:** SERVICE, POPUP, BLANK_CHECK and **UTILITY** (hidden helper pages for sign-out and organisation lookup — no permissions, no downloads, no sign-in-state effect; D-065 B5).
+**Page kinds:** SERVICE, POPUP, BLANK_CHECK and **UTILITY** (hidden helper pages for sign-out, organisation lookup and the right-click Download of an organisation's file — no permissions, no sign-in-state effect; downloads only on the download helper, ADR-0018; D-065 B5).
 
 **State owners in L3:** MOD-POLC holds all `NavState` instances and the page-owner registry; MOD-WSC holds the `Workspace` and `SignInState`. Sign-in and workspace state change on **committed** loads (`observe_commit`), not on navigation requests.
 
@@ -298,7 +298,9 @@ sequenceDiagram
 `certificateError` → `PolicyPort.decide_certificate` → always reject → audit → offline-style message for that service (FR-F7-09).
 
 ### 6.6 Download (D-065 B2: engine writes to a private 0700 staging folder first; file moved to the chosen location after confirmation; cancel → staged file deleted)
-Engine download request (page, URL, name) → `PolicyPort.admit_download` [sync] (SERVICE pages only; CON-14) → engine writes into the **staging folder** → MOD-DL: MOD-DLP cleaning + dangerous-type check → MOD-DLG confirm / overwrite → `FilePort` moves the staged file to the target (never executable, never opened); cancel → staged file deleted → audit (F8, FR-F8-09). Exact Qt download-signal behaviour → SPIKE-001.
+Engine download request (page, URL, name) → `PolicyPort.admit_download` [sync] (SERVICE pages, and the download helper page of ADR-0018; CON-14) → engine writes into the **staging folder** → MOD-DL: MOD-DLP cleaning + dangerous-type check → MOD-DLG confirm / overwrite → `FilePort` moves the staged file to the target (never executable, never opened); cancel → staged file deleted → audit (F8, FR-F8-09). Exact Qt download-signal behaviour → SPIKE-001.
+
+**Right-click Download (ADR-0018):** MOD-DLP decides per link. An organisation's file → its SharePoint download address on a hidden UTILITY page (purpose *download*: only the organisation's two hosts and Microsoft's sign-in back to them), which closes once the file is staged or the download breaks, or after 60 s with no file. An organisation's folder → its OneDrive or SharePoint tab. Any other link → `EnginePort.download` from the page that was right-clicked.
 
 ### 6.7 Sign-in state and expiry
 MOD-SIGNIN observes **committed** main-frame loads of SERVICE pages (UTILITY pages never affect it): commit on a sign-in path → *signing in* / *expired*; commit on a service host → *signed in*. MOD-WSC shows sign-in or welcome accordingly (UC-01, UC-12).
