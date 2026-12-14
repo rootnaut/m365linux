@@ -10,16 +10,18 @@ Keyboard: Ctrl+1…7 switch apps, F5 reload, Ctrl+, settings, Ctrl+Q quit. Every
 
 from __future__ import annotations
 
+import functools
 import html
 import logging
 from collections.abc import Callable
 from typing import ClassVar
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
     QColor,
+    QContextMenuEvent,
     QEnterEvent,
     QIcon,
     QKeySequence,
@@ -80,11 +82,33 @@ class WebView(QWebEngineView):
     and the owner found them noise. Teams and Outlook draw their own button tooltips inside the page,
     which are not affected. (Handled here, not by an event filter: D-090.)"""
 
+    on_download: Callable[[str], None] | None = None  # the right-click Download (ADR-0018), set by the window
+
     def event(self, e: QEvent) -> bool:
         if e.type() == QEvent.Type.ToolTip:
             QToolTip.hideText()
             return True
         return super().event(e)
+
+    def contextMenuEvent(self, e: QContextMenuEvent) -> None:
+        menu = self.createStandardContextMenu()
+        req = self.lastContextMenuRequest()
+        save = self.pageAction(QWebEnginePage.WebAction.DownloadLinkToDisk)
+        if self.on_download is not None and req is not None and req.linkUrl().isValid() and save in menu.actions():
+            link_menu(menu, save, req.linkUrl().toString(QUrl.ComponentFormattingOption.FullyEncoded), self.on_download)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.popup(e.globalPos())
+
+
+def link_menu(menu: QMenu, save: QAction, link: str, download: Callable[[str], None]) -> None:
+    """ADR-0018: "Download" heads the menu on a link, in place of Qt's "Save link", which saves SharePoint's web page
+    (or its sign-in page) instead of the file."""
+    act = QAction("Download", menu)
+    act.triggered.connect(lambda: download(link))
+    first = menu.actions()[0]  # the menu holds at least "Save link"
+    menu.insertAction(first, act)
+    menu.insertSeparator(first)
+    menu.removeAction(save)
 
 
 # ---------------------------------------------------------------- message bar
@@ -540,6 +564,7 @@ class MainWindow(QMainWindow):
             if held is not None:
                 self._drop_view(s)
             view = WebView(self.stack)
+            view.on_download = functools.partial(self._cmd.download_link, page)
             view.setPage(qpage)
             self._colour_page(qpage)
             view.setAccessibleName(cat.get_service(s).name)

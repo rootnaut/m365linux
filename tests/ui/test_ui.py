@@ -51,6 +51,60 @@ def test_page_tooltips_are_not_shown(qtbot, qapp):
     assert not QToolTip.isVisible()  # checked at once: Qt itself closes a tip the real pointer isn't on
 
 
+LINK = "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF"
+
+
+def test_link_menu_puts_download_first(qtbot):  # ADR-0018
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QMenu
+
+    from m365linux.ui.window import link_menu
+
+    menu = QMenu()
+    back, save, copy = QAction("Back", menu), QAction("Save link", menu), QAction("Copy link address", menu)
+    menu.addActions([back, save, copy])
+    got = []
+    link_menu(menu, save, LINK, got.append)
+    acts = menu.actions()
+    assert acts[0].text() == "Download" and acts[1].isSeparator() and save not in acts and copy in acts
+    acts[0].trigger()
+    assert got == [LINK]
+
+
+def test_right_click_offers_download_only_on_links(qtbot, monkeypatch):  # the real menu, on the test display
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QMenu
+
+    from m365linux.ui.window import WebView
+
+    shown = []
+    monkeypatch.setattr(QMenu, "popup", lambda self, *a: shown.append(self))
+    v = WebView()
+    qtbot.addWidget(v)
+    v.resize(400, 300)
+    v.show()
+    qtbot.waitExposed(v)
+    got = []
+    v.on_download = got.append
+    with qtbot.waitSignal(v.loadFinished, timeout=15000):
+        v.setHtml(f'<a href="{LINK}" style="font-size:60px">Deck</a><p style="margin-top:120px">plain text</p>')
+    qtbot.wait(300)
+
+    def right_click(y):
+        before = len(shown)
+        QTest.mouseClick(v.focusProxy(), Qt.MouseButton.RightButton, pos=QPoint(30, y))
+        qtbot.waitUntil(lambda: len(shown) > before, timeout=5000)
+        return shown[-1]
+
+    on_link = right_click(30)
+    texts = [a.text() for a in on_link.actions()]
+    assert texts[0] == "Download" and "Save link" not in texts
+    on_link.actions()[0].trigger()
+    assert got == [LINK]
+    assert "Download" not in [a.text() for a in right_click(240).actions()]
+
+
 def _box(d: Dialogs) -> QMessageBox:
     box = d._open[-1]
     assert isinstance(box, QMessageBox)
@@ -544,9 +598,11 @@ class TestWindowPopupsAndViews:
         from PySide6.QtWebEngineCore import QWebEnginePage
 
         pages = {1: QWebEnginePage(), 2: QWebEnginePage()}
-        w, _, closed = self.make(qtbot, pages.get)
+        w, _cmd, closed = self.make(qtbot, pages.get)
         w.show_service(ServiceId.TEAMS, 1)
         assert w.windowTitle() == "Teams" and w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
+        w._views[ServiceId.TEAMS][1].on_download("https://example.com/a.pdf")  # ADR-0018: the view's page
+        assert _cmd.calls[-1] == ("download_link", 1, "https://example.com/a.pdf")
         w.show_popup(2, "login.microsoftonline.com")
         assert w._popups[2].windowTitle() == "login.microsoftonline.com — M365 Linux"
         w._popups[2].close()  # user closes the popup → MOD-POLC is told

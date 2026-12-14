@@ -13,6 +13,9 @@ All notable changes to M365 Linux. Download packages from
 - Teams meetings and calls pop up on the desktop and stay until clicked; chats and mail play a sound. The
   tray icon blinks. The dock icon shows Teams' unread count at its top right, and the Outlook symbol at its
   bottom right while new mail waits (the symbol: deb, rpm and Arch packages, on GNOME).
+- Right-click a link and choose Download to save the file without opening it: files on your organisation's
+  SharePoint and OneDrive download directly (the app signs in to SharePoint in the background), folders open
+  in the OneDrive or SharePoint tab, where SharePoint's Download makes a .zip.
 - Reload button and F5 for the shown app.
 - Option to keep the Teams status Available while the app is open.
 
