@@ -4,6 +4,7 @@ from m365linux.domain.types import HandoffRejected, InvalidMailto, InvalidUrl, M
 from m365linux.domain.url import (
     build_compose_url,
     document_service,
+    download_address,
     host_in,
     is_allowed_scheme,
     is_secure_default,
@@ -13,6 +14,8 @@ from m365linux.domain.url import (
     query_params,
     safe_links_target,
     sanitize_for_handoff,
+    serialise,
+    sharing_kind,
 )
 
 ORG = OrgHosts("contoso.sharepoint.com", "contoso-my.sharepoint.com")
@@ -289,3 +292,61 @@ class TestOrigin:
     def test_query_rejected(self):
         with pytest.raises(InvalidUrl):
             parse_origin("https://teams.microsoft.com?x")
+
+
+OWN = OrgHosts("teamsite.contoso.com", "mydocs.contoso.com")
+
+
+class TestDownloadAddress:
+    """FN-URL-09 (ADR-0018): the address that makes the organisation's SharePoint send the file itself."""
+
+    @staticmethod
+    def addr(raw, org=OWN):
+        a = download_address(parse_url(raw), org)
+        return None if a is None else serialise(a)
+
+    def test_sharing_link_gets_download_and_loses_web(self):
+        site = "https://teamsite.contoso.com/:p:/r/sites/Sales/Shared%20Documents/Deck.pptx"
+        assert self.addr(site + "?d=w1&csf=1&web=1") == site + "?d=w1&csf=1&download=1"
+        mine = "https://mydocs.contoso.com/:x:/g/personal/a_contoso_com/EabcDEF"
+        assert self.addr(mine + "?e=x1&download=0") == mine + "?e=x1&download=1"
+        assert self.addr(mine) == mine + "?download=1"
+
+    def test_folder_link_is_no_file(self):
+        assert self.addr("https://teamsite.contoso.com/:f:/s/Sales/EabcDEF") is None
+        assert sharing_kind(parse_url("https://teamsite.contoso.com/:f:/s/Sales/EabcDEF")) == "f"
+        assert sharing_kind(parse_url("https://teamsite.contoso.com/sites/Sales")) is None
+
+    def test_document_page_by_its_id(self):
+        page = "https://teamsite.contoso.com/sites/Sales/_layouts/15/Doc.aspx?sourcedoc="
+        assert self.addr(page + "%7B0a1b2c3d-1111-2222-3333-444455556666%7D&file=Deck.pptx&action=edit") == (
+            "https://teamsite.contoso.com/sites/Sales/_layouts/15/download.aspx"
+            "?UniqueId=0a1b2c3d-1111-2222-3333-444455556666"
+        )
+        assert self.addr(page + "%7Bnot-a-guid%7D&file=Deck.pptx") is None
+
+    def test_file_path_by_its_address(self):
+        assert self.addr("https://teamsite.contoso.com/sites/Sales/Shared%20Documents/Q4+Pl%C3%A4n.xlsx") == (
+            "https://teamsite.contoso.com/sites/Sales/_layouts/15/download.aspx"
+            "?SourceUrl=/sites/Sales/Shared%20Documents/Q4%2BPl%C3%A4n.xlsx"
+        )
+        assert self.addr("https://mydocs.contoso.com/personal/a_contoso_com/Documents/Notes.docx") == (
+            "https://mydocs.contoso.com/personal/a_contoso_com/_layouts/15/download.aspx"
+            "?SourceUrl=/personal/a_contoso_com/Documents/Notes.docx"
+        )
+        assert self.addr("https://teamsite.contoso.com/Shared%20Documents/x.pdf") == (
+            "https://teamsite.contoso.com/_layouts/15/download.aspx?SourceUrl=/Shared%20Documents/x.pdf"
+        )
+
+    @pytest.mark.parametrize(
+        ("raw", "org"),
+        [
+            ("https://teamsite.contoso.com/sites/Sales/SitePages/Home.aspx", OWN),  # a page, not a file
+            ("https://teamsite.contoso.com/sites/Sales/Shared%20Documents/Forms/AllItems.aspx?id=x", OWN),
+            ("https://fabrikam.sharepoint.com/:p:/s/x/Eabc", OWN),  # another organisation's
+            ("http://teamsite.contoso.com/:p:/s/x/Eabc", OWN),
+            ("https://teamsite.contoso.com/:p:/s/x/Eabc", None),
+        ],
+    )
+    def test_no_address(self, raw, org):
+        assert self.addr(raw, org) is None

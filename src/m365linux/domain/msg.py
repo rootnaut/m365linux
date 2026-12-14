@@ -122,6 +122,20 @@ _T: dict[MessageKey, tuple[str, str, str, str, str | None]] = {
         "Sign in first, then choose Retry in the OneDrive or SharePoint view.",
         "organisation",
     ),
+    MessageKey.LINK_NOT_DOWNLOADED: (
+        "Download did not start",
+        "The file behind the link was not downloaded.",
+        "SharePoint did not send it within a minute.",
+        "Click the link to open the file, and download it from there.",
+        "downloads",
+    ),
+    MessageKey.DOWNLOAD_NEEDS_ORG: (
+        "Organisation not known yet",
+        "Files of your organisation cannot be downloaded yet.",
+        "The app does not know your organisation's SharePoint addresses.",
+        'In Settings, turn on "Open Word, Excel and PowerPoint links inside the app", then try again.',
+        "organisation",
+    ),
     MessageKey.UPDATE_AVAILABLE: (
         "Update available",
         "Version $version of the app is available.",

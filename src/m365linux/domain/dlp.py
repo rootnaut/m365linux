@@ -5,7 +5,8 @@ from __future__ import annotations
 import os.path
 import unicodedata
 
-from m365linux.domain.types import ServiceId, UnsafePath
+from m365linux.domain.types import LinkDownload, NormalizedUrl, OrgHosts, ServiceId, UnsafePath
+from m365linux.domain.url import download_address, is_secure_default, safe_links_target, sharing_kind
 
 # FR-F8-04
 DANGEROUS_EXTENSIONS = frozenset({
@@ -14,6 +15,7 @@ DANGEROUS_EXTENSIONS = frozenset({
     "js", "vbs", "html", "htm", "xhtml", "svg",
     "pyz", "pyw", "mht", "mhtml", "shtml", "hta", "scr", "com", "wsf", "lnk", "reg", "apk", "snap",
 })  # fmt: skip
+HELPER_DOWNLOAD_TIMEOUT_S = 60.0  # ADR-0018: a helper page that got no file by then gives up
 _DROP = frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp"})
 MAX_NAME_BYTES = 200
 
@@ -21,6 +23,20 @@ MAX_NAME_BYTES = 200
 def admit_download(page_service: ServiceId | None) -> bool:
     """FN-DLP-01: only downloads started by a known service page (CON-14)."""
     return isinstance(page_service, ServiceId)
+
+
+def link_download(url: NormalizedUrl, org: OrgHosts | None) -> tuple[LinkDownload, NormalizedUrl]:
+    """FN-DLP-05 (ADR-0018): what the right-click Download does with a link; inside Teams' Safe Links page, its link."""
+    u = safe_links_target(url) or url
+    address = download_address(u, org)
+    if address is not None:
+        return LinkDownload.FILE, address
+    kind = sharing_kind(u)
+    if kind == "f" and org is not None and is_secure_default(u) and u.host in (org.site_host, org.my_host):
+        return LinkDownload.FOLDER, u
+    if kind is not None and org is None:
+        return LinkDownload.NEEDS_ORG, u
+    return LinkDownload.PLAIN, url
 
 
 def clean_filename(name: object) -> str:

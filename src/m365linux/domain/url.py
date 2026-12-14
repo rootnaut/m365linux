@@ -306,6 +306,50 @@ def document_service(url: NormalizedUrl, org: OrgHosts | None) -> ServiceId | No
     return None
 
 
+_SHARING_RE = re.compile(r"^:([a-z]):$")
+_GUID_RE = re.compile(r"^\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?$", re.IGNORECASE)
+_SITE_ROOTS = ("sites", "teams", "personal")
+
+
+def sharing_kind(url: NormalizedUrl) -> str | None:
+    """The letter of a SharePoint sharing-link marker (``/:p:/…`` → ``p``; ``f`` is a folder), or None."""
+    segs = path_segments(url.path)
+    m = _SHARING_RE.match(segs[0]) if segs else None
+    return m.group(1) if m else None
+
+
+def download_address(url: NormalizedUrl, org: OrgHosts | None) -> NormalizedUrl | None:
+    """FN-URL-09 (ADR-0018): the address that makes the organisation's SharePoint send this file itself, or None."""
+    if org is None or not is_secure_default(url) or url.host not in (org.site_host, org.my_host):
+        return None
+    origin = f"https://{url.host}"
+    kind = sharing_kind(url)
+    raw = [s for s in url.path.split("/") if s]  # as written: the same segments as path_segments, not decoded
+    segs = path_segments(url.path)
+    if kind == "f":
+        return None
+    if kind is not None:  # a sharing link sends the file for download=1 (web=1 asks for the viewer)
+        drop = ("web", "download")
+        keep = [p for p in url.query.split("&") if p and unquote(p.partition("=")[0]).casefold() not in drop]
+        target = f"{origin}{url.path}?{'&'.join([*keep, 'download=1'])}"
+    elif "_layouts" in segs:  # a document page (Doc.aspx, WopiFrame.aspx …): the file by its id
+        ids = [v for n, v in query_params(url.query) if n == "sourcedoc"]
+        m = _GUID_RE.match(ids[0]) if ids else None
+        if m is None:
+            return None
+        site = "".join(s + "/" for s in raw[: segs.index("_layouts")])
+        target = f"{origin}/{site}_layouts/15/download.aspx?UniqueId={m.group(1)}"
+    elif segs and "." in segs[-1] and segs[-1].rpartition(".")[2] != "aspx":  # a file in a library, not a page
+        site = "".join(s + "/" for s in raw[:2]) if len(raw) > 2 and segs[0] in _SITE_ROOTS else ""
+        target = f"{origin}/{site}_layouts/15/download.aspx?SourceUrl={quote(unquote(url.path), safe='/')}"
+    else:
+        return None
+    try:
+        return parse_url(target)
+    except Exception:
+        return None
+
+
 def parse_origin(raw: str) -> Origin:
     """FN-URL-08: origin string from the engine; no path, query or fragment."""
     u = parse_url(raw)

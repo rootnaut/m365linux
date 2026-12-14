@@ -48,6 +48,16 @@ class PageKind(Enum):
 class UtilityPurpose(Enum):
     SIGN_OUT = auto()
     ORG_LOOKUP = auto()
+    DOWNLOAD = auto()  # ADR-0018: fetches a file of the organisation for the right-click Download
+
+
+class LinkDownload(Enum):
+    """ADR-0018: what the right-click Download does with a link."""
+
+    FILE = auto()  # the organisation's file: its download address, fetched on a hidden helper page
+    FOLDER = auto()  # the organisation's folder: opened in its OneDrive or SharePoint tab
+    NEEDS_ORG = auto()  # a SharePoint link while the organisation is unknown: say how to learn it
+    PLAIN = auto()  # anything else: what the link points to
 
 
 class PopupPhase(Enum):
@@ -157,6 +167,8 @@ class MessageKey(Enum):
     CERT_ERROR = auto()
     ORG_CONFIRM = auto()
     ORG_NOT_FOUND = auto()
+    LINK_NOT_DOWNLOADED = auto()
+    DOWNLOAD_NEEDS_ORG = auto()
     UPDATE_AVAILABLE = auto()
     CRASH_REPORT = auto()
     BROWSER_FAILED = auto()

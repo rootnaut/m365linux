@@ -1,6 +1,7 @@
 """MOD-DLP, MOD-AUDEV, MOD-MSG, MOD-PATHS, shared type reprs."""
 
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 import pytest
 
@@ -12,12 +13,14 @@ from m365linux.domain.types import (
     DomainError,
     FrameKind,
     InvalidUrl,
+    LinkDownload,
     MessageKey,
     NavDecision,
     NavDecisionKind,
     NavigationEvent,
     NavType,
     NewWindowEvent,
+    OrgHosts,
     PermissionType,
     RedactedText,
     ServiceId,
@@ -26,12 +29,30 @@ from m365linux.domain.types import (
     WindowDecisionKind,
     WindowResult,
 )
-from m365linux.domain.url import parse_url
+from m365linux.domain.url import parse_url, serialise
 
 
 class TestDownloads:
     def test_admit(self):
         assert dlp.admit_download(ServiceId.TEAMS) and not dlp.admit_download(None)
+
+    def test_link_download(self):  # FN-DLP-05 (ADR-0018): what the right-click Download does with a link
+        own = OrgHosts("teamsite.contoso.com", "mydocs.contoso.com")
+        file = "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF?e=1"
+        folder = "https://teamsite.contoso.com/:f:/s/Sales/EabcDEF"
+
+        def run(raw, org=own):
+            kind, url = dlp.link_download(parse_url(raw), org)
+            return kind, serialise(url)
+
+        assert run(file) == (LinkDownload.FILE, file + "&download=1")
+        assert run(folder) == (LinkDownload.FOLDER, folder)
+        assert run(file, None) == (LinkDownload.NEEDS_ORG, file)
+        for other in ("https://example.com/report.pdf", "https://teamsite.contoso.com/sites/Sales/SitePages/Home.aspx"):
+            assert run(other) == (LinkDownload.PLAIN, other)
+        safe = "https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url="
+        assert run(safe + quote(file, safe="") + "&locale=en-us") == (LinkDownload.FILE, file + "&download=1")
+        assert dlp.HELPER_DOWNLOAD_TIMEOUT_S == 60.0
 
     @pytest.mark.parametrize(
         "raw,clean",
