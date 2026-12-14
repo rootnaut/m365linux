@@ -391,6 +391,34 @@ class TestUtility:
     def org_page(self):
         return new_page_state(PageKind.UTILITY, None, purpose=UtilityPurpose.ORG_LOOKUP)
 
+    # ADR-0018: the hidden page that fetches a file of the organisation for the right-click Download.
+    OWN = NavContext(OrgHosts("teamsite.contoso.com", "mydocs.contoso.com"), office_in_app=False, now=0.0)
+    FILE = "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF?download=1"
+    SP_AUTH = ("https://login.microsoftonline.com/0a1b2c3d-1111-2222-3333-444455556666/oauth2/authorize?client_id="
+               "00000003-0000-0ff1-ce00-000000000000&response_mode=form_post"
+               "&redirect_uri=https%3A%2F%2Fteamsite.contoso.com%2F_forms%2Fdefault.aspx")  # fmt: skip
+
+    def download_page(self, ctx=OWN):
+        page = new_page_state(PageKind.UTILITY, None, purpose=UtilityPurpose.DOWNLOAD)
+        return go(mark_app_start(page, parse_url(self.FILE), now=0.0), self.FILE, NavType.TYPED, True, ctx=ctx)
+
+    def test_download_helper_fetches_own_file(self):
+        r = self.download_page()
+        assert r.decision.kind is ALLOW
+        r = go(r.state, self.SP_AUTH, NavType.REDIRECT, ctx=self.OWN)
+        assert r.decision.kind is ALLOW
+        r = go(commit(r.state, self.SP_AUTH), "https://teamsite.contoso.com/_forms/default.aspx", NavType.FORM, ctx=self.OWN)
+        assert r.decision.kind is ALLOW
+        assert go(r.state, self.FILE, NavType.REDIRECT, ctx=self.OWN).decision.kind is ALLOW
+
+    def test_download_helper_stays_home(self):
+        s = self.download_page().state
+        elsewhere = self.SP_AUTH.replace("teamsite.contoso.com", "evil.example")
+        teams_app = self.SP_AUTH.replace("00000003-0000-0ff1-ce00-000000000000", FP)
+        for url in ("https://evil.example/x", elsewhere, teams_app, "http://teamsite.contoso.com/x"):
+            assert go(s, url, NavType.REDIRECT, ctx=self.OWN).decision.kind is BLOCK, url
+        assert self.download_page(NavContext(None, False, now=0.0)).decision.kind is BLOCK
+
     def test_org_lookup(self):
         s = mark_app_start(self.org_page(), parse_url(cat.ORG_LOOKUP_URL), now=0.0)
         r = go(s, cat.ORG_LOOKUP_URL, NavType.TYPED, True)

@@ -390,7 +390,9 @@ def _service_logout(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navi
 
 
 def _decide_utility(st: NavState, ctx: NavContext, u: NormalizedUrl, event: NavigationEvent) -> NavResult:
-    """M2u — hidden helper pages (sign-out, organisation lookup)."""
+    """M2u — hidden helper pages (sign-out, organisation lookup, file download)."""
+    if st.purpose is UtilityPurpose.DOWNLOAD:
+        return _decide_download(st, ctx, u)
     lookup = st.purpose is UtilityPurpose.ORG_LOOKUP
     if st.chain_app_started and event.nav_type is not NavType.REDIRECT:
         # The app-started target itself — only the fixed addresses for this purpose (defence in depth).
@@ -416,6 +418,25 @@ def _decide_utility(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navi
     # The launcher and service hosts reached inside the app-started chain (e.g. office.com → *.cloud.microsoft)
     if lookup and is_secure_default(u) and (u.host in cat.LAUNCHER_HOSTS or cat.service_for_url(u, None)):
         return _result(ALLOW, st, u)
+    return _result(BLOCK, st, u)
+
+
+def _decide_download(st: NavState, ctx: NavContext, u: NormalizedUrl) -> NavResult:
+    """M2u (ADR-0018): the page that fetches a file of the organisation stays on the organisation's two addresses
+    and on Microsoft's sign-in back to them (SharePoint signs in with a form post to its own address)."""
+    org = ctx.org_hosts
+    own = frozenset((org.site_host, org.my_host)) if org is not None else frozenset()
+    if not own or not is_secure_default(u):
+        return _result(BLOCK, st, u)
+    if u.host in own:
+        return _result(ALLOW, st, u)
+    if (
+        cat.is_sign_in_path(u)
+        and not cat.is_consent_request(u)
+        and cat.is_first_party_signin(u, ServiceId.SHAREPOINT)
+        and cat.return_targets_ok(u, own)
+    ):
+        return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
     return _result(BLOCK, st, u)
 
 
