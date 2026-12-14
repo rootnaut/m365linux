@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import re
 import unicodedata
 from collections.abc import Callable
 
 from PySide6.QtDBus import QDBusConnection, QDBusMessage
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QImage
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from m365linux.domain import catalogue as cat
@@ -70,6 +71,75 @@ def canberra_player() -> Callable[[str], int] | None:
 
 
 _SOUNDS = {ServiceId.TEAMS: "message-new-instant", ServiceId.OUTLOOK: "message-new-email"}
+
+
+class DockIcon:
+    """The alert on the dock's app icon (Ubuntu Dock, GNOME). The dock draws the icon its desktop entry names
+    (Icon=m365linux), so the app cannot set it as it sets the tray's: an icon of that name in the user's icon
+    folder wins over the installed one, and GNOME rescans icons whenever its app list reloads, which a file
+    appearing in the user's applications folder triggers; the dock shows the change about 8 s later [Verified
+    2026-12-14 on GNOME 46 + Ubuntu Dock; GNOME Shell's shell-app-cache.c, shell-app-system.c, st-icon-theme.c].
+    Installed packages only (deb, rpm, Arch): the snap's entry names a file, and other builds have no entry."""
+
+    SIZES = (48, 64, 512)  # the installed icon's folders (64, 512) and the dock's usual size
+
+    def __init__(
+        self,
+        render: Callable[[ServiceId, int], QImage],
+        data_home: str = "",
+        installed: str = "/usr/share/icons/hicolor/512x512/apps/m365linux.png",
+    ) -> None:
+        self._render = render
+        self._home = data_home or os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+        self._enabled = os.path.exists(installed)
+        self._shown: ServiceId | None = None
+        self.clear()  # one a crash left behind
+
+    def _file(self, size: int) -> str:
+        return os.path.join(self._home, "icons", "hicolor", f"{size}x{size}", "apps", "m365linux.png")
+
+    def show(self, service: ServiceId) -> None:
+        if not self._enabled or self._shown is service:
+            return  # the same alert again: no new app-list reload for GNOME
+        try:
+            for size in self.SIZES:
+                os.makedirs(os.path.dirname(self._file(size)), exist_ok=True)
+                if not self._render(service, size).save(self._file(size)):  # PNG, from the name
+                    raise OSError("icon not written")
+        except OSError:
+            log.info("dock icon not changed")
+            self.clear()
+            return
+        self._shown = service
+        self._refresh()
+
+    def clear(self) -> None:
+        """Back to the installed icon (the user is back, the app quits or starts)."""
+        self._shown = None
+        if not self._enabled:
+            return
+        removed = False
+        for size in self.SIZES:
+            try:
+                os.unlink(self._file(size))
+                removed = True
+            except FileNotFoundError:
+                pass
+            except OSError:
+                log.info("dock icon not removed")
+        if removed:
+            self._refresh()
+
+    def _refresh(self) -> None:
+        try:
+            os.utime(os.path.join(self._home, "icons"))  # GNOME compares this folder's time, not the files'
+            apps = os.path.join(self._home, "applications")
+            os.makedirs(apps, exist_ok=True)
+            marker = os.path.join(apps, ".m365linux-dock-refresh")  # never a .desktop: no app ever appears
+            open(marker, "w").close()
+            os.unlink(marker)
+        except OSError:
+            log.info("dock icon refresh failed")
 
 
 class LauncherBadge:

@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("PySide6.QtWidgets")
 
 from m365linux.domain.types import ServiceId
-from m365linux.infra.notify import LauncherBadge, TrayNotifier, unread_count
+from m365linux.infra.notify import DockIcon, LauncherBadge, TrayNotifier, unread_count
 
 
 class _Tray:  # no real tray or notification server in tests
@@ -170,3 +170,64 @@ def test_outlook_notification_wiggles_without_a_title_count_until_user_returns()
     b.active = True
     b.alert()  # app in front: no wiggle
     assert b.calls == [(0, True), (0, False)]
+
+
+# ---------------------------------------------------------------- dock icon (GNOME, installed packages)
+def _dock(tmp_path, installed=True):
+    from PySide6.QtGui import QImage
+
+    marker = tmp_path / "installed.png"
+    if installed:
+        marker.write_bytes(b"png")
+    rendered = []
+
+    def render(service, size):
+        rendered.append((service, size))
+        img = QImage(size, size, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        return img
+
+    return DockIcon(render, data_home=str(tmp_path / "share"), installed=str(marker)), rendered
+
+
+def _overrides(tmp_path):
+    return sorted(p.parent.parent.name for p in (tmp_path / "share/icons").glob("hicolor/*/apps/m365linux.png"))
+
+
+def test_dock_icon_shows_the_alert_until_the_user_is_back(tmp_path):
+    d, rendered = _dock(tmp_path)
+    (tmp_path / "share/icons").mkdir(parents=True)
+    import os
+
+    os.utime(tmp_path / "share/icons", (0, 0))
+    d.show(ServiceId.OUTLOOK)
+    assert _overrides(tmp_path) == ["48x48", "512x512", "64x64"]
+    assert (tmp_path / "share/icons").stat().st_mtime > 0  # GNOME compares this folder's time
+    assert list((tmp_path / "share/applications").iterdir()) == []  # the refresh marker never stays
+    d.show(ServiceId.OUTLOOK)  # the same alert again: nothing rewritten, no new reload for GNOME
+    assert len(rendered) == 3
+    d.show(ServiceId.TEAMS)
+    assert len(rendered) == 6
+    d.clear()
+    assert _overrides(tmp_path) == []
+
+
+def test_dock_icon_left_by_a_crash_is_removed_at_start(tmp_path):
+    d, _ = _dock(tmp_path)
+    d.show(ServiceId.TEAMS)
+    _dock(tmp_path)  # the next start
+    assert _overrides(tmp_path) == []
+
+
+def test_dock_icon_only_for_installed_packages(tmp_path):
+    d, rendered = _dock(tmp_path, installed=False)  # snap, AppImage, archive: their entries name no theme icon
+    d.show(ServiceId.OUTLOOK)
+    assert rendered == [] and not (tmp_path / "share").exists()
+
+
+def test_dock_icon_write_failure_leaves_nothing_behind(tmp_path):
+    d, _ = _dock(tmp_path)
+    (tmp_path / "share/icons/hicolor/512x512").mkdir(parents=True)
+    (tmp_path / "share/icons/hicolor/512x512/apps").write_text("not a folder")  # the last size cannot be written
+    d.show(ServiceId.OUTLOOK)
+    assert _overrides(tmp_path) == []

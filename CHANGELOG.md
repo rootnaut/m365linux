@@ -11,7 +11,8 @@ All notable changes to M365 Linux. Download packages from
 - Outlook signs in and loads together with Teams when the app starts, so mail notifications arrive from the
   start.
 - Teams meetings and calls pop up on the desktop and stay until clicked; chats and mail play a sound. The
-  tray icon blinks and the dock icon shows the unread count.
+  tray icon blinks, and the dock icon shows Teams' unread count and which app (Teams or Outlook) has news
+  until you come back (deb, rpm and Arch packages, on GNOME).
 - Reload button and F5 for the shown app.
 - Option to keep the Teams status Available while the app is open.
 

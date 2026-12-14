@@ -40,7 +40,7 @@ from m365linux.domain.types import AppPaths, MessageKey, PermissionType, Service
 from m365linux.infra.audit import JsonlAudit
 from m365linux.infra.ext import DesktopBrowser
 from m365linux.infra.net import HttpsClient
-from m365linux.infra.notify import LauncherBadge, TrayNotifier, canberra_player, gio_sender
+from m365linux.infra.notify import DockIcon, LauncherBadge, TrayNotifier, canberra_player, gio_sender
 from m365linux.infra.platform import LinuxPlatform
 from m365linux.infra.stores import CrashStore, IniStore, LocalFiles
 from m365linux.infra.web import QtEngine
@@ -311,15 +311,24 @@ def build(
     active = Qt.ApplicationState.ApplicationActive
     badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active)
     engine.on_title = badge.on_title
+    dock = DockIcon(icons.alert_image)
 
-    def alerted(s: ServiceId) -> None:  # tray blinks the app's glyph, dock wiggles, both until the user is back
+    def alerted(s: ServiceId) -> None:  # tray blinks the glyph, the dock wiggles and shows it, until the user is back
         window.attention(s)
         badge.alert()
+        if QGuiApplication.applicationState() != active:
+            dock.show(s)
+
+    def came_back(state: Qt.ApplicationState) -> None:
+        if state == active:
+            badge.on_active()
+            dock.clear()
 
     notifier.on_shown = alerted
     app = QGuiApplication.instance()
     if isinstance(app, QGuiApplication):
-        app.applicationStateChanged.connect(lambda s: badge.on_active() if s == active else None)
+        app.applicationStateChanged.connect(came_back)
+        app.aboutToQuit.connect(dock.clear)
     if QGuiApplication.platformName() == "xcb":
         # Qt's X11 backend keeps the pointer size it started with: started at 2x, then docked to a 1x screen, the
         # pointer stayed twice as big [Verified 2026-12-02 on Xvfb]. Only a restart reloads it; Wayland follows.
