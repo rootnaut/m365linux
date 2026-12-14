@@ -25,13 +25,14 @@ from m365linux.app.ports import (
 from m365linux.app.services import CrashService, OrgService, SessionService, UpdateService
 from m365linux.app.types import PageId, ProfileState, SidebarItem, SidebarModel, TimerId
 from m365linux.domain import catalogue as cat
-from m365linux.domain import perm, signin
+from m365linux.domain import dlp, perm, signin
 from m365linux.domain import workspace as ws_domain
 from m365linux.domain.audev import intent
 from m365linux.domain.msg import message
 from m365linux.domain.types import (
     AuditType,
     CommitObservation,
+    LinkDownload,
     LoadResult,
     MailFields,
     MessageKey,
@@ -48,7 +49,7 @@ from m365linux.domain.types import (
     WsAction,
     WsActionKind,
 )
-from m365linux.domain.url import build_compose_url, parse_origin, parse_url
+from m365linux.domain.url import build_compose_url, parse_origin, parse_url, serialise
 
 log = logging.getLogger(__name__)
 
@@ -313,6 +314,36 @@ class WorkspaceCoordinator(BasePageOwner):
         s = self._service_of(page)
         if s is not None:
             self._pages.pop(s, None)
+
+    # ------------------------------------------------------------ right-click Download (ADR-0018)
+    def download_link(self, page: PageId, url: str) -> None:
+        if not self._gate_passed or self._p.frozen:
+            return
+        try:
+            u = parse_url(url)
+        except Exception:
+            return
+        org = self._profile.org
+        kind, target = dlp.link_download(u, org)
+        if kind is LinkDownload.FILE:
+            try:
+                helper = self._p.create_page(PageKind.UTILITY, BasePageOwner(), purpose=UtilityPurpose.DOWNLOAD)
+            except Exception:
+                return
+            self._p.app_load(helper, serialise(target))
+            self._clock.schedule(dlp.HELPER_DOWNLOAD_TIMEOUT_S, lambda: self._download_gave_up(helper))
+        elif kind is LinkDownload.FOLDER:
+            service = cat.service_for_url(target, org)
+            if service is not None:
+                self.open_in_service(service, target, None)
+        elif kind is LinkDownload.NEEDS_ORG:
+            self._view.show_message(message(MessageKey.DOWNLOAD_NEEDS_ORG))
+        else:
+            self._p.download(page, url)
+
+    def _download_gave_up(self, helper: PageId) -> None:
+        if self._p.close_unless_downloading(helper):
+            self._view.show_message(message(MessageKey.LINK_NOT_DOWNLOADED))
 
     # ------------------------------------------------------------ organisation lookup
     def start_org_lookup(self) -> None:

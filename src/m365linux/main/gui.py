@@ -32,7 +32,7 @@ from m365linux.app.services import (
     UpdateService,
 )
 from m365linux.app.startup import StartupCoordinator
-from m365linux.app.types import GateState, StartupInput, TimerId
+from m365linux.app.types import GateState, PageId, StartupInput, TimerId
 from m365linux.app.workspace import WorkspaceCoordinator
 from m365linux.boot import guard
 from m365linux.domain.msg import message
@@ -155,6 +155,9 @@ class CommandRelay:
 
     def retry_org(self) -> None:
         self._t().retry_org()
+
+    def download_link(self, page: PageId, url: str) -> None:
+        self._t().download_link(page, url)
 
     def apply_settings(self, raw: Mapping[str, object]) -> None:
         self._t().apply_settings(raw)

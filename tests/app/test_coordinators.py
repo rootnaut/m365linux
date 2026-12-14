@@ -239,6 +239,55 @@ class TestWorkspace:
         doc = "https://sites.contoso.com/:x:/r/sites/team/Budget.xlsx"
         assert w.nav(teams, doc, user=True) is NavDecisionKind.OPEN_IN_SERVICE
 
+    # ------------------------------------------------------------ right-click Download (ADR-0018)
+    @staticmethod
+    def own():
+        return {"org_site": "teamsite.contoso.com", "org_my": "mydocs.contoso.com"}
+
+    def download_helpers(self, w):
+        return [p for p in range(101, 300) if w.policy.kind_of(p) is PageKind.UTILITY]
+
+    def test_download_of_an_own_file_on_a_hidden_page(self):
+        from m365linux.domain.msg import message
+
+        w, teams = self.signed_in(self.own())
+        w.ws.download_link(teams, "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF?e=1")
+        helper = self.download_helpers(w)[-1]
+        assert w.engine.created[-1] == (PageKind.UTILITY, None, UtilityPurpose.DOWNLOAD)
+        assert w.engine.loads[-1] == (helper, "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF?e=1&download=1")
+        w.clock.advance(60)  # no file came
+        assert helper in w.engine.closed and w.view.messages[-1] == message(MessageKey.LINK_NOT_DOWNLOADED)
+
+    def test_download_on_the_way_outlives_the_timer(self):
+        from m365linux.domain.msg import message
+
+        w, teams = self.signed_in(self.own())
+        w.ws.download_link(teams, "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF")
+        helper = self.download_helpers(w)[-1]
+        assert w.policy.admit_download(helper, 9) is True
+        w.clock.advance(60)
+        assert helper not in w.engine.closed and message(MessageKey.LINK_NOT_DOWNLOADED) not in w.view.messages
+
+    def test_download_of_an_own_folder_opens_its_tab(self):
+        w, teams = self.signed_in(self.own())
+        folder = "https://mydocs.contoso.com/:f:/g/personal/a_contoso_com/EabcDEF"
+        w.ws.download_link(teams, folder)
+        assert (w.page(ServiceId.ONEDRIVE), folder) in w.engine.loads
+
+    def test_download_needs_the_organisation(self):
+        from m365linux.domain.msg import message
+
+        w, teams = self.signed_in()
+        w.ws.download_link(teams, "https://teamsite.contoso.com/:p:/s/Sales/EabcDEF")
+        assert w.view.messages[-1] == message(MessageKey.DOWNLOAD_NEEDS_ORG)
+        assert all(c[2] is not UtilityPurpose.DOWNLOAD for c in w.engine.created)
+
+    def test_download_of_any_other_link(self):
+        w, teams = self.signed_in(self.own())
+        w.ws.download_link(teams, "https://example.com/report.pdf")
+        w.ws.download_link(teams, "not a link")
+        assert w.engine.downloads == [(teams, "https://example.com/report.pdf")]
+
     def test_org_lookup_timeout_offers_retry(self):
         w, _ = self.signed_in()
         w.ws.select_service(ServiceId.ONEDRIVE)
