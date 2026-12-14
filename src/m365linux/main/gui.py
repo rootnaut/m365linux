@@ -35,11 +35,12 @@ from m365linux.app.startup import StartupCoordinator
 from m365linux.app.types import GateState, StartupInput, TimerId
 from m365linux.app.workspace import WorkspaceCoordinator
 from m365linux.boot import guard
-from m365linux.domain.types import AppPaths, PermissionType, ServiceId, Settings
+from m365linux.domain.msg import message
+from m365linux.domain.types import AppPaths, MessageKey, PermissionType, ServiceId, Settings
 from m365linux.infra.audit import JsonlAudit
 from m365linux.infra.ext import DesktopBrowser
 from m365linux.infra.net import HttpsClient
-from m365linux.infra.notify import TrayNotifier
+from m365linux.infra.notify import LauncherBadge, TrayNotifier, canberra_player, gio_sender
 from m365linux.infra.platform import LinuxPlatform
 from m365linux.infra.stores import CrashStore, IniStore, LocalFiles
 from m365linux.infra.web import QtEngine
@@ -116,6 +117,13 @@ class Restarter:
         if not self._start(sys.executable, SELF_ARGS, self._env.get("HOME") or "/"):
             raise OSError("restart failed")
         QTimer.singleShot(0, lambda: self._exit(0))
+
+
+def _restart_now(r: Restarter) -> None:
+    try:
+        r.restart()
+    except OSError:
+        log.warning("restart failed")  # the app keeps running; quitting and starting it again still works
 
 
 # ---------------------------------------------------------------- P-16 relay for the window
@@ -264,21 +272,28 @@ def build(
         tokens=theme.tokens() if tokens is None else tokens,
         animate=theme.animations_enabled() if animate is None else animate,
     )
-    notifier = TrayNotifier(window.tray, on_click=lambda s: policy_ref[0].notification_clicked(s))
+    notifier = TrayNotifier(
+        window.tray,
+        on_click=lambda s: policy_ref[0].notification_clicked(s),
+        icon_for=icons.alert_icon,
+        send=gio_sender(),
+        play=canberra_player(),
+    )
     holder["n"] = notifier
     dialogs = Dialogs(window)
     authui = AuthUi(window)
 
     policy = PolicyCoordinator(engine, window, dialogs, audit, browser, clock)
     policy_ref.append(policy)
-    session = SessionService(files, audit, clock, restarter or Restarter(env=env), paths, window)
+    restart = restarter or Restarter(env=env)
+    session = SessionService(files, audit, clock, restart, paths, window)
     updates = UpdateService(net, window, browser, clock, __version__, VERSION_URL, RELEASES_URL)  # opt-in (D-079)
     home = env.get("HOME", "")
     issue_url = f"{PROJECT_URL}/issues/new" if PROJECT_URL else ""
     crash = CrashService(crash_store, dialogs, browser, audit, clock, (home,) if home else (), paths.runtime,
                          __version__, issue_url)  # fmt: skip
     ws = WorkspaceCoordinator(policy, window, store, audit, clock, notifier, platform, session, updates, crash)
-    org = OrgService(dialogs, audit, clock, ws.on_org_result)
+    org = OrgService(dialogs, audit, clock, ws.on_org_result, load=policy.app_load)
     ws.set_org_service(org)
     dl_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
     default_dir = dl_dir or os.path.join(home, "Downloads")
@@ -293,6 +308,23 @@ def build(
     engine.webauthn_handler = authui.handle
     engine.media_picker = dialogs.pick_screen
     engine.on_page_closing = window.detach_page
+    active = Qt.ApplicationState.ApplicationActive
+    badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active)
+    engine.on_title = badge.on_title
+
+    def alerted(s: ServiceId) -> None:  # tray blinks the app's glyph, dock wiggles, both until the user is back
+        window.attention(s)
+        badge.alert()
+
+    notifier.on_shown = alerted
+    app = QGuiApplication.instance()
+    if isinstance(app, QGuiApplication):
+        app.applicationStateChanged.connect(lambda s: badge.on_active() if s == active else None)
+    if QGuiApplication.platformName() == "xcb":
+        # Qt's X11 backend keeps the pointer size it started with: started at 2x, then docked to a 1x screen, the
+        # pointer stayed twice as big [Verified 2026-12-02 on Xvfb]. Only a restart reloads it; Wayland follows.
+        scale = message(MessageKey.SCALE_CHANGED)  # bar only: no tray pop-up for a pointer size
+        window.on_scale_changed = lambda: window.bar.show_message(scale, lambda: _restart_now(restart), "Restart")
     return Wiring(paths, clock, files, engine, window, dialogs, relay, policy, ws, start, crash, default_dir)
 
 

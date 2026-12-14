@@ -1,0 +1,28 @@
+Let Qt WebEngine use the distribution's FFmpeg (ADR-0017): no H.264 decoder in the engine itself.
+
+Ubuntu's FFmpeg has no av_stream_get_first_dts(): only Chromium's own FFmpeg copy adds it (Debian and Arch patch
+it into theirs). Its one user refines a media file's start time for <video src=…> playback; without it the start
+time is FFmpeg's start_time, as Chromium already does for H.264, HEVC and MPEG-4 files. WebRTC (calls, screen
+sharing) and Media Source playback do not use this code. Applied by packaging/build-engine.sh.
+
+--- a/src/3rdparty/chromium/media/filters/ffmpeg_demuxer.cc	2026-12-02 12:22:24.905436323 +0100
++++ b/src/3rdparty/chromium/media/filters/ffmpeg_demuxer.cc	2026-12-02 12:22:24.914414628 +0100
+@@ -124,18 +124,6 @@
+   if (stream->start_time != kNoFFmpegTimestamp)
+     start_time = ConvertFromTimeBase(stream->time_base, stream->start_time);
+ 
+-  // Next try to use the first DTS value, for codecs where we know PTS == DTS
+-  // (excludes all H26x codecs). The start time must be returned in PTS.
+-  if (av_stream_get_first_dts(stream) != kNoFFmpegTimestamp &&
+-      stream->codecpar->codec_id != AV_CODEC_ID_HEVC &&
+-      stream->codecpar->codec_id != AV_CODEC_ID_H264 &&
+-      stream->codecpar->codec_id != AV_CODEC_ID_MPEG4) {
+-    const base::TimeDelta first_pts =
+-        ConvertFromTimeBase(stream->time_base, av_stream_get_first_dts(stream));
+-    if (first_pts < start_time)
+-      start_time = first_pts;
+-  }
+-
+   return start_time;
+ }
+ 

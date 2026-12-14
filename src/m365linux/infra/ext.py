@@ -11,7 +11,9 @@ from collections.abc import Callable
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
-MAX_LEN = 2048
+from m365linux.domain.url import MAX_PARSE_URL
+
+MAX_LEN = MAX_PARSE_URL  # backstop only: MOD-URL already keeps hand-offs at 2048 except Teams Safe Links
 
 
 def handoff_ok(url: str) -> bool:

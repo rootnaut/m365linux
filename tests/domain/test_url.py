@@ -11,6 +11,7 @@ from m365linux.domain.url import (
     parse_origin,
     parse_url,
     query_params,
+    safe_links_target,
     sanitize_for_handoff,
 )
 
@@ -214,6 +215,38 @@ class TestHandoff:
     def test_mailto_rejected(self):
         with pytest.raises(HandoffRejected):
             sanitize_for_handoff(parse_url("mailto:a@b.com"))
+
+    def test_long_teams_safe_links_page_handed_off_others_not(self):
+        q = "?url=https%3A%2F%2Fexample.com%2F&pc=" + "a" * 3000
+        page = "https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html" + q
+        assert sanitize_for_handoff(parse_url(page)) == page
+        with pytest.raises(HandoffRejected):
+            sanitize_for_handoff(parse_url("https://example.com/" + q))
+
+
+class TestSafeLinksTarget:
+    PAGE = "https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url="
+
+    def test_unwraps_the_chat_link_and_re_encodes_a_file_name(self):
+        u = safe_links_target(
+            parse_url(
+                self.PAGE + "https%3A%2F%2Fcontoso.sharepoint.com%2FDocs%2FRapport%20%C3%A9t%C3%A9.xlsx&locale=en-us"
+            )
+        )
+        assert u is not None and u.path == "/Docs/Rapport%20%C3%A9t%C3%A9.xlsx"
+        assert document_service(u, ORG) is ServiceId.EXCEL
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "https://teams.public.onecdn.static.microsoft/other.html?url=https%3A%2F%2Fcontoso.sharepoint.com%2Fa.docx",
+            "https://example.com/safelinks/x.html?url=https%3A%2F%2Fcontoso.sharepoint.com%2Fa.docx",
+            PAGE + "javascript%3Aalert(1)",
+            PAGE.replace("?url=", "?locale=en-us"),
+        ],
+    )
+    def test_anything_else_is_not_unwrapped(self, raw):
+        assert safe_links_target(parse_url(raw)) is None
 
 
 class TestDocumentService:

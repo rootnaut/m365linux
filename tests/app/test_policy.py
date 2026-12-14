@@ -115,6 +115,20 @@ class TestSynchronousRule:
 
 # ---------------------------------------------------------------- follow-ups
 class TestFollowUps:
+    def test_chat_link_through_teams_safe_links_page_reaches_the_browser_unchanged(self, rig):
+        """Teams opens chat links via its Safe Links page; its long URL (target + base64 context) was blocked."""
+        page = rig.teams()
+        safe = ("https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html"
+                "?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc&locale=en-us&dest=https%3A%2F%2Fteams.microsoft.com"
+                "%2Fv2%2F&pc=" + "eyJ0ZW5hbnQiOiJ4In0+/=" * 150)  # fmt: skip
+        assert len(safe) > 3000
+        assert rig.p.decide_new_window(page, NewWindowEvent(safe, True)) is WindowDecisionKind.OPEN_IN_BROWSER
+        rig.clock.run_due()
+        assert rig.browser.opened == [safe] and "LINK_TO_BROWSER" in rig.audit.types()
+        # The same length anywhere else is still refused (hand-off limit, FR-F7-23).
+        other = "https://example.com/?pc=" + "a" * 3000
+        assert rig.p.decide_new_window(page, NewWindowEvent(other, True)) is WindowDecisionKind.BLOCK
+
     def test_browser_failure_shows_message_and_no_link_audit(self, rig):
         rig.browser.ok = False
         page = rig.teams()

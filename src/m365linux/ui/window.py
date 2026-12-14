@@ -5,7 +5,7 @@ window and carries its own minimise/maximise/close controls; its empty space mov
 resizes it, both through the window manager. Fluent-style flat theme from ``theme.py``, own icons.
 No address bar, no back/forward: the window only shows pages the core created.
 Popups stay hidden until MOD-POLC says a sign-in page committed and show their host in the title.
-Keyboard: Ctrl+1…7 switch apps, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
+Keyboard: Ctrl+1…7 switch apps, F5 reload, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
 """
 
 from __future__ import annotations
@@ -16,7 +16,16 @@ from collections.abc import Callable
 from typing import ClassVar
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QEnterEvent, QIcon, QKeySequence, QMouseEvent, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QEnterEvent,
+    QIcon,
+    QKeySequence,
+    QMouseEvent,
+    QShortcut,
+)
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -32,6 +41,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QSystemTrayIcon,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -60,8 +70,21 @@ DISCLAIMER = (
     "OneDrive and SharePoint are trademarks of the Microsoft group of companies."
 )
 HIDE_DELAY_MS = 700
+BLINK_MS = 700  # tray alert blink
 RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
 TAB_ICON = 22  # px; icon above a small label, like the Teams app rail
+
+
+class WebView(QWebEngineView):
+    """No page tooltips (an element's ``title``): a Teams link preview's text covered the reaction bar,
+    and the owner found them noise. Teams and Outlook draw their own button tooltips inside the page,
+    which are not affected. (Handled here, not by an event filter: D-090.)"""
+
+    def event(self, e: QEvent) -> bool:
+        if e.type() == QEvent.Type.ToolTip:
+            QToolTip.hideText()
+            return True
+        return super().event(e)
 
 
 # ---------------------------------------------------------------- message bar
@@ -86,11 +109,11 @@ class MessageBar(QFrame):
         self._action.clicked.connect(self._run)
         self.hide()
 
-    def show_message(self, m: UserMessage, action: Callable[[], None] | None) -> None:
+    def show_message(self, m: UserMessage, action: Callable[[], None] | None, label: str = "Try again") -> None:
         self._title.setText(m.title)
         self._text.setText(f"{m.what} {m.why} {m.action}")
         self._fn = action
-        self._action.setText("Try again")
+        self._action.setText(label)
         self._action.setVisible(action is not None)
         self.show()
 
@@ -117,7 +140,7 @@ class PopupWindow(QWidget):
         bar = label(f"Page from {host}", wrap=False, role="muted")
         bar.setContentsMargins(12, 6, 12, 6)
         lay.addWidget(bar)
-        self.view = QWebEngineView(self)
+        self.view = WebView(self)
         self.view.setPage(page)
         lay.addWidget(self.view)
         self.resize(520, 680)
@@ -295,6 +318,8 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._autohide = False
         self._vm: SidebarModel | None = None
+        self.on_scale_changed: Callable[[], None] | None = None  # set by MOD-MAIN on X11 only
+        self._start_dpr = self.devicePixelRatioF()
         self.setWindowTitle(APP_NAME)  # not shown on screen, but used by the task switcher and screen readers
         self.setWindowIcon(icon)
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)  # the purple tab bar is the top of the window
@@ -319,14 +344,16 @@ class MainWindow(QMainWindow):
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._buttons: list[tuple[ServiceId, QToolButton]] = []
+        self._reload_btn = _icon_button("reload", "Reload the current app", "Reload (F5)")
         self._perms = _icon_button("shield", "Manage remembered permissions", "Permissions")
         self._settings_btn = _icon_button("sliders", "Open settings", "Settings (Ctrl+,)")
         self._signout = _icon_button("logout", "Sign out and delete local data", "Sign out")
+        self._reload_btn.clicked.connect(self._reload)
         self._perms.clicked.connect(self.open_permissions)
         self._settings_btn.clicked.connect(self.open_settings)
         self._signout.clicked.connect(self._cmd.sign_out)
         self._signout.setEnabled(False)
-        for b in (self._perms, self._settings_btn, self._signout):
+        for b in (self._reload_btn, self._perms, self._settings_btn, self._signout):
             self.topbar.lay.addWidget(b)
         self._min = _icon_button("minimize", "Minimise window", "Minimise")
         self._max = _icon_button("maximize", "Maximise window", "Maximise")
@@ -369,9 +396,16 @@ class MainWindow(QMainWindow):
         self.tray.activated.connect(lambda reason: self._cmd.show_window())
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
+        self._alert = QIcon()
+        self._lit = False
+        self._blink = QTimer(self)
+        self._blink.setInterval(BLINK_MS)
+        self._blink.timeout.connect(self._blink_tray)
 
         QShortcut(QKeySequence("Ctrl+Q"), self, self._cmd.quit)
         QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
+        # F5 only: Ctrl+R is Reply in Outlook, align right in Word and fill right in Excel.
+        QShortcut(QKeySequence("F5"), self, self._reload)
         for i in range(1, 8):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, lambda i=i: self._select_nth(i - 1))
         # F10, not Alt: catching a bare Alt needs an app-wide Python event filter, which crashes
@@ -446,12 +480,14 @@ class MainWindow(QMainWindow):
         plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
         self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
         self._welcome_logo.setStyleSheet(plate % (28, 12))  # Qt ignores a radius over half the size
-        for b in (self._perms, self._settings_btn, self._signout, self._min, self._max, self._close):
+        for b in (self._reload_btn, self._perms, self._settings_btn, self._signout, self._min, self._max, self._close):
             b.setIcon(icons.icon(str(b.property("icon_name")), t.bar_text))
         self._offline_icon.setPixmap(icons.icon("offline", t.muted, size=48).pixmap(48, 48))
         for popup in self._popups.values():
             popup.setPalette(palette(t))
             popup.setStyleSheet(stylesheet(t))
+        for view in [v for _, v in self._views.values()] + [p.view for p in self._popups.values()]:
+            self._colour_page(view.page())
         if self._vm is not None:
             vm, self._vm = self._vm, None  # force the rebuild with the new colours
             self.update_sidebar(vm)
@@ -503,8 +539,9 @@ class MainWindow(QMainWindow):
         if held is None or held[0] != page:
             if held is not None:
                 self._drop_view(s)
-            view = QWebEngineView(self.stack)
+            view = WebView(self.stack)
             view.setPage(qpage)
+            self._colour_page(qpage)
             view.setAccessibleName(cat.get_service(s).name)
             self.stack.addWidget(view)
             self._views[s] = (page, view)
@@ -567,6 +604,7 @@ class MainWindow(QMainWindow):
         if qpage is None or page in self._popups:
             return
         w = PopupWindow(qpage, host, lambda: self._popup_closed_by_user(page), stylesheet(self._tokens))
+        self._colour_page(qpage)
         self._popups[page] = w
         w.show()
         w.raise_()
@@ -626,6 +664,11 @@ class MainWindow(QMainWindow):
         view.setPage(None)  # type: ignore[arg-type]
         view.deleteLater()
 
+    def _colour_page(self, page: QWebEnginePage) -> None:
+        # While a page redraws at a new size (maximise, restore) the engine fills the new area with this colour;
+        # Chromium's default is white, which flashed as a band across the window, worst in dark mode.
+        page.setBackgroundColor(QColor(self._tokens.window))
+
     def _popup_closed_by_user(self, page: PageId) -> None:
         if self._popups.pop(page, None) is not None:
             self._on_popup_closed(page)
@@ -639,7 +682,40 @@ class MainWindow(QMainWindow):
         if self._offline_service is not None:
             self._cmd.retry(self._offline_service)
 
+    def _reload(self) -> None:
+        """Start the shown app again, as a browser's F5 would. Teams asks for this when it loses its connection
+        (a VPN or network change); a fresh start also signs in again when the session has ended."""
+        current = self.stack.currentWidget()
+        if current is self.offline:
+            self._retry_offline()
+        for s, (_, view) in self._views.items():
+            if view is current:
+                self._cmd.retry(s)
+
+    def event(self, e: QEvent) -> bool:
+        if e.type() == QEvent.Type.DevicePixelRatioChange and self.on_scale_changed is not None:
+            if self.devicePixelRatioF() != self._start_dpr:
+                self.on_scale_changed()
+        return super().event(e)
+
+    def attention(self, service: ServiceId) -> None:
+        """A notification while the window is closed or behind others: the tray icon blinks that app's glyph
+        until the window is activated."""
+        if self.isActiveWindow():
+            return
+        self._alert = icons.alert_icon(service)
+        self._lit = True
+        self.tray.setIcon(self._alert)
+        self._blink.start()
+
+    def _blink_tray(self) -> None:
+        self._lit = not self._lit
+        self.tray.setIcon(self._alert if self._lit else self.windowIcon())
+
     def changeEvent(self, e: QEvent) -> None:
+        if e.type() is QEvent.Type.ActivationChange and self.isActiveWindow() and self._blink.isActive():
+            self._blink.stop()
+            self.tray.setIcon(self.windowIcon())
         if e.type() is QEvent.Type.WindowStateChange:
             full = self.isMaximized() or self.isFullScreen()
             m = 0 if full else RESIZE_BORDER

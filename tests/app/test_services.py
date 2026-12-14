@@ -102,6 +102,24 @@ class TestOrg:
         clock.advance(ORG_LOOKUP_TIMEOUT_S)
         assert results[-1] == (None, 11)
 
+    def test_own_addresses_ask_the_launcher_for_sharepoint(self):
+        dialogs, audit, clock, results, loads = FakeDialogs(), FakeAudit(), FakeClock(), [], []
+        org = OrgService(
+            dialogs, audit, clock, lambda h, p: results.append((h, p)), load=lambda p, u: loads.append((p, u))
+        )
+        org.start(5)
+        org.on_org_candidate(5, parse_url("https://mydocs.contoso.com/personal/x"))
+        assert loads == [(5, cat.ORG_SITE_LOOKUP_URL)] and dialogs.orgs == []
+        org.on_org_candidate(5, parse_url("https://mydocs.contoso.com/"))  # the same address twice: not SharePoint
+        assert results == [(None, 5)]
+        org.start(7)
+        org.on_org_candidate(7, parse_url("https://mydocs.contoso.com/personal/x"))
+        clock.advance(ORG_LOOKUP_TIMEOUT_S - 1)
+        org.on_org_candidate(7, parse_url("https://sites.contoso.com/_layouts/15/sharepoint.aspx"))
+        hosts, answer = dialogs.orgs[0]
+        answer(True)
+        assert hosts == OrgHosts("sites.contoso.com", "mydocs.contoso.com") and results[-1] == (hosts, 7)
+
     def test_closing_while_asking_waits_for_answer(self):
         org, dialogs, _a, _c, results = self.make()
         org.start(5)

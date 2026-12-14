@@ -11,9 +11,6 @@ dist/
 build/
 *.egg-info/
 reports/
-
-# AI assistant and developer tooling — never published
-graphify-out/
 tools/
 
 # Docs: only the application architecture is public

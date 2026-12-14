@@ -164,6 +164,7 @@ class MessageKey(Enum):
     STARTUP_FAILED = auto()
     SAVE_FAILED = auto()
     SIGNOUT_RESTART_FAILED = auto()
+    SCALE_CHANGED = auto()
 
 
 # ---------------------------------------------------------------- 0.3 errors

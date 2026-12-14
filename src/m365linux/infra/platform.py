@@ -169,6 +169,7 @@ class LinuxPlatform:
             text = (
                 "[Desktop Entry]\nType=Application\nName=M365Linux\n"
                 f"Exec={self._exec}\nX-GNOME-Autostart-enabled=true\n"
+                "X-GNOME-Autostart-Delay=10\n"  # started with the shell, the web view stayed blank
             )
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:

@@ -38,7 +38,7 @@ from m365linux.domain import catalogue as cat
 from m365linux.domain.audev import crash_summary, intent, redact_text
 from m365linux.domain.dlp import clean_filename, is_dangerous, target_path
 from m365linux.domain.msg import message
-from m365linux.domain.tenant import derive_org_hosts
+from m365linux.domain.tenant import derive_org_hosts, own_org_host
 from m365linux.domain.types import (
     AppPaths,
     AuditIntent,
@@ -152,14 +152,17 @@ class OrgService(BasePageOwner):
         audit: AuditPort,
         clock: ClockPort,
         on_result: Callable[[OrgHosts | None, PageId], None],
+        load: Callable[[PageId, str], None] | None = None,
     ):
         self._dialogs = dialogs
         self._audit = audit
         self._clock = clock
         self._on_result = on_result
+        self._load = load  # app-starts the lookup page's second address
         self._page: PageId | None = None
         self._timer: TimerId | None = None
         self._asking = False
+        self._my_host: str | None = None  # an organisation's own OneDrive address, while its SharePoint is looked up
 
     @property
     def active(self) -> bool:
@@ -168,6 +171,7 @@ class OrgService(BasePageOwner):
     def start(self, page: PageId) -> None:
         self._page = page
         self._asking = False
+        self._my_host = None
         self._timer = self._clock.schedule(ORG_LOOKUP_TIMEOUT_S, self.on_timeout)
 
     def on_org_candidate(self, page: PageId, url: NormalizedUrl) -> None:
@@ -176,8 +180,23 @@ class OrgService(BasePageOwner):
         try:
             hosts = derive_org_hosts(url)
         except Exception:
-            self._finish(None, (intent(AuditType.ORG_REJECTED, None, None),))
-            return
+            # An organisation with its own addresses: OneDrive's comes first, then SharePoint's (no derivation).
+            own, my, load = own_org_host(url), self._my_host, self._load
+            if own is None or own == my or (my is None and load is None):
+                self._finish(None, (intent(AuditType.ORG_REJECTED, None, None),))
+                return
+            if my is not None:
+                hosts = OrgHosts(site_host=own, my_host=my)
+            elif load is not None:
+                self._my_host = own
+                if self._timer is not None:
+                    self._clock.cancel(self._timer)
+                self._timer = self._clock.schedule(ORG_LOOKUP_TIMEOUT_S, self.on_timeout)
+                try:
+                    load(page, cat.ORG_SITE_LOOKUP_URL)
+                except Exception:
+                    self._finish(None, ())
+                return
         self._asking = True
         if self._timer is not None:
             self._clock.cancel(self._timer)
@@ -207,6 +226,7 @@ class OrgService(BasePageOwner):
             return
         self._page = None
         self._asking = False
+        self._my_host = None
         if self._timer is not None:
             self._clock.cancel(self._timer)
             self._timer = None

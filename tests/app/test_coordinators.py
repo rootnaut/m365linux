@@ -26,6 +26,7 @@ from m365linux.domain.types import (
     NavDecisionKind,
     NavigationEvent,
     NavType,
+    OrgHosts,
     PageKind,
     PermissionType,
     ServiceId,
@@ -68,7 +69,7 @@ class World:
                                   ("/home/u",), None, "0.1.0", "https://example.org/p/issues/new")  # fmt: skip
         self.ws = WorkspaceCoordinator(self.policy, self.view, self.store, self.audit, self.clock, self.notify,
                                        self.platform, self.session, self.updates, self.crash)  # fmt: skip
-        self.org = OrgService(self.dialogs, self.audit, self.clock, self.ws.on_org_result)
+        self.org = OrgService(self.dialogs, self.audit, self.clock, self.ws.on_org_result, load=self.policy.app_load)
         self.ws.set_org_service(self.org)
         self.downloads = DownloadService(self.dialogs, self.files, self.view, self.audit, self.clock,
                                          PATHS.staging, "/home/u/Downloads")  # fmt: skip
@@ -140,6 +141,7 @@ class TestStartup:
         w.boot(previous_session_exists=True)
         assert w.page(ServiceId.TEAMS) is not None
         assert (w.page(ServiceId.TEAMS), TEAMS) in w.engine.loads
+        assert w.page(ServiceId.OUTLOOK) is not None and w.ws.workspace.active is ServiceId.TEAMS
 
     def test_update_question_on_first_start(self):
         w = World()
@@ -193,6 +195,14 @@ class TestWorkspace:
         w.ws.select_service(ServiceId.ONEDRIVE)
         assert any(c[0] is PageKind.UTILITY and c[2] is UtilityPurpose.ORG_LOOKUP for c in w.engine.created)
 
+    def test_turning_on_office_in_app_learns_the_organisation(self):
+        """Own-organisation files open in Word/Excel only once its address is known; OneDrive need not be shown."""
+        w, _ = self.signed_in()
+        w.ws.apply_settings({"office_in_app": False})
+        assert not any(c[0] is PageKind.UTILITY for c in w.engine.created)
+        w.ws.apply_settings({"office_in_app": True})
+        assert any(c[0] is PageKind.UTILITY and c[2] is UtilityPurpose.ORG_LOOKUP for c in w.engine.created)
+
     def test_org_lookup_confirmed_enables_onedrive(self):
         w, _ = self.signed_in()
         w.ws.select_service(ServiceId.ONEDRIVE)
@@ -205,6 +215,29 @@ class TestWorkspace:
         w.dialogs.orgs[0][1](True)
         assert w.ws.workspace.slots[ServiceId.ONEDRIVE].enabled
         assert w.store.saved_profile[-1].org is not None and lookup in w.engine.closed
+
+    def test_org_lookup_with_own_addresses(self):
+        """An organisation on its own addresses (not <t>.sharepoint.com): Microsoft's launcher names OneDrive's,
+        then SharePoint's; once confirmed, its documents open in Word."""
+        w, _ = self.signed_in()
+        w.ws.select_service(ServiceId.ONEDRIVE)
+        lookup = max(p for p in range(101, 200) if w.policy.kind_of(p) is PageKind.UTILITY)
+        assert w.nav(lookup, cat.ORG_LOOKUP_URL, typ=NavType.TYPED) is NavDecisionKind.ALLOW
+        w.commit(lookup, cat.ORG_LOOKUP_URL)
+        assert w.nav(lookup, "https://mydocs.contoso.com/personal/u", typ=NavType.REDIRECT) is NavDecisionKind.BLOCK
+        w.clock.run_due()
+        assert (lookup, cat.ORG_SITE_LOOKUP_URL) in w.engine.loads and w.dialogs.orgs == []
+        assert w.nav(lookup, cat.ORG_SITE_LOOKUP_URL, typ=NavType.TYPED) is NavDecisionKind.ALLOW
+        w.commit(lookup, cat.ORG_SITE_LOOKUP_URL)
+        assert w.nav(lookup, "https://sites.contoso.com/_layouts/15/sharepoint.aspx", typ=NavType.REDIRECT) is (
+            NavDecisionKind.BLOCK
+        )
+        w.clock.run_due()
+        w.dialogs.orgs[0][1](True)
+        assert w.store.saved_profile[-1].org == OrgHosts("sites.contoso.com", "mydocs.contoso.com")
+        teams = w.page(ServiceId.TEAMS)
+        doc = "https://sites.contoso.com/:x:/r/sites/team/Budget.xlsx"
+        assert w.nav(teams, doc, user=True) is NavDecisionKind.OPEN_IN_SERVICE
 
     def test_org_lookup_timeout_offers_retry(self):
         w, _ = self.signed_in()

@@ -228,7 +228,8 @@ class Dialogs:
         self._question(m, "Replace", "Cancel", on_answer, QMessageBox.Icon.Warning)
 
     def confirm_org(self, hosts: OrgHosts, on_answer: Callable[[bool], None]) -> None:
-        self._question(message(MessageKey.ORG_CONFIRM, site=hosts.site_host), "Confirm", "Cancel", on_answer)
+        site = f"{hosts.site_host} and {hosts.my_host}"  # both are trusted from now on
+        self._question(message(MessageKey.ORG_CONFIRM, site=site), "Confirm", "Cancel", on_answer)
 
     def confirm_sign_out(self, on_answer: Callable[[bool], None]) -> None:
         m = UserMessage(

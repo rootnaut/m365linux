@@ -65,8 +65,13 @@ ORG_SITE_SUFFIX = ".sharepoint.com"  # <tenant>.sharepoint.com
 ORG_MY_SUFFIX = "-my.sharepoint.com"  # <tenant>-my.sharepoint.com
 ORG_SITE_PLACEHOLDER = "{site_host}"
 ORG_MY_PLACEHOLDER = "{my_host}"
-# App-started ORG_LOOKUP page: Microsoft redirects a signed-in work account to <t>-my.sharepoint.com.
+# App-started ORG_LOOKUP page: Microsoft 365's launcher sends a signed-in work account to its OneDrive,
+# <t>-my.sharepoint.com or the organisation's own address; for an own address, then to its SharePoint.
 ORG_LOOKUP_URL = "https://www.office.com/launch/onedrive"  # R2 (R8-2)
+ORG_SITE_LOOKUP_URL = "https://www.office.com/launch/sharepoint"
+# The launcher signs in with form_post back to itself (www.office.com/landingv2) [Verified 2026-12-14], and
+# Microsoft moves its home between these addresses. Only the hidden lookup page ever loads them.
+LAUNCHER_HOSTS = frozenset({"www.office.com", "www.microsoft365.com", "m365.cloud.microsoft"})
 
 _OUTLOOK_HOSTS = {"outlook.office.com", "outlook.cloud.microsoft", "outlook.office365.com", "outlook.live.com"}
 
@@ -163,6 +168,12 @@ _SUFFIX_DENYLIST = frozenset({
     ".com", ".net", ".org", ".io", ".app", ".dev", ".cloud", ".windows.net", ".azureedge.net",
     ".azurefd.net", ".trafficmanager.net", ".cloudapp.net", ".github.io",
 })  # fmt: skip
+# Microsoft's and shared hosting domains: never an organisation's own SharePoint address (MOD-TENANT).
+NOT_ORG_SUFFIXES = (
+    *(s for s in _SUFFIX_DENYLIST if s.count(".") > 1 or s == ".microsoft"),
+    ".office.net", ".office365.com", ".outlook.com", ".microsoftonline.com", ".msauth.net", ".msftauth.net",
+    ".windows.com", ".skype.com",
+)  # fmt: skip
 
 _COMPOSE = "https://outlook.office.com/mail/deeplink/compose?to={to}&cc={cc}&bcc={bcc}&subject={subject}&body={body}"
 
@@ -506,8 +517,9 @@ def is_logout_path(url: NormalizedUrl) -> bool:
     return is_sign_in_host(url) and any(seg in _LOGOUT_SEGMENTS for seg in path_segments(url.path))
 
 
-def return_targets_ok(url: NormalizedUrl) -> bool:
-    """Every post-logout / WS-Fed return address must be a secure catalogue service or sign-in host."""
+def return_targets_ok(url: NormalizedUrl, extra: frozenset[str] = frozenset()) -> bool:
+    """Every post-logout / WS-Fed return address must be a secure catalogue service or sign-in host
+    (or one of ``extra``: the launcher, for the organisation lookup)."""
     for name, value in query_params(url.query):
         if name not in _RETURN_PARAMS:
             continue
@@ -517,7 +529,7 @@ def return_targets_ok(url: NormalizedUrl) -> bool:
             return False
         if not is_secure_default(target):
             return False
-        if service_for_url(target, None) is None and target.host not in _SIGNIN.hosts:
+        if service_for_url(target, None) is None and target.host not in _SIGNIN.hosts | extra:
             return False
     return True
 
@@ -527,17 +539,41 @@ def is_first_party_signin(url: NormalizedUrl, service: ServiceId | None = None) 
 
     Fail closed: any path with an ``authorize`` segment (wherever it sits) needs the client-id check.
     With ``service`` given, the client ID must also belong to that service (security review item 4).
+    A silent sign-in for an app embedded in a service, brokered by that service, counts as the service's own.
     """
     if suspicious_path(url.path):
         return False
     if not (_on_paths(url, _SIGNIN.authorize_paths) or any("authorize" in seg for seg in path_segments(url.path))):
         return True
-    ids = [v for n, v in query_params(url.query) if n == "client_id"]
+    params = query_params(url.query)
+    ids = [v for n, v in params if n == "client_id"]
     if len(ids) != 1:
         return False
     cid = ids[0].strip().casefold()
     allowed = _SIGNIN.first_party_client_ids if service is None else _CLIENTS_BY_SERVICE[service]
-    return cid in allowed
+    return cid in allowed or _brokered_silently(params, allowed, service)
+
+
+def _brokered_silently(params: list[tuple[str, str]], allowed: frozenset[str], service: ServiceId | None) -> bool:
+    """Teams renews the tokens of the apps embedded in it (nested app authentication) with their client ids,
+    brokered by its own: a ``brk-…://`` redirect makes Microsoft answer at the broker's address, and
+    ``prompt=none`` shows no page, so no consent or sign-in screen of the embedded app can appear.
+    Blocked, Teams stalled after a day without the app until a reload or a new sign-in (2026-12-09)."""
+
+    def one(name: str) -> str | None:
+        values = [v for n, v in params if n == name]
+        return values[0] if len(values) == 1 else None
+
+    broker, back = one("brk_client_id"), one("brk_redirect_uri")
+    if one("prompt") != "none" or not (one("redirect_uri") or "").startswith("brk-"):
+        return False
+    if broker is None or back is None or broker.strip().casefold() not in allowed:
+        return False
+    try:
+        owner = service_for_url(parse_url(back), None)
+    except Exception:
+        return False
+    return owner is not None and (service is None or owner is service)
 
 
 def permission_origins(service: ServiceId) -> frozenset[Origin]:

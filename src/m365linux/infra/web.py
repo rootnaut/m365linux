@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import time
 from collections import Counter
@@ -122,13 +123,19 @@ class _Meta:
     reported_pid: int = 0
 
 
+def _matches(*services: ServiceId) -> str:
+    return "".join(f"// @match https://{h}/*\n" for s in services for h in sorted(cat.get_service(s).hosts))
+
+
 KEEP_ACTIVE_NAME = "m365linux-keep-teams-active"
-# Teams switches to "Away" when its page is hidden or sees no input for a while. Teams pages always see a visible,
-# focused window and a small sign of activity every 4 minutes, so the status changes only when the user changes it
-# (or Teams sets Busy for a meeting). Teams hosts only (@match), main frame only.
-_TEAMS_MATCHES = "".join(f"// @match https://{h}/*\n" for h in sorted(cat.get_service(ServiceId.TEAMS).hosts))
+# Teams goes "Away" when its page is hidden or sees no input for 5 minutes (its IdleTracker: visibilitychange, and
+# scroll/wheel/touch/mousemove/keydown) [Verified 2026-12-11 in Teams' code]. Teams pages always see a visible page and
+# a small sign of activity every 4 minutes, so the status changes only when the user changes it (or Teams sets Busy for
+# a meeting). Focus stays real: Teams shows a desktop notification only while document.hasFocus() is false.
+# Teams hosts only (@match), main frame only.
 KEEP_ACTIVE_JS = (
-    "// ==UserScript==\n// @name m365linux-keep-teams-active\n" + _TEAMS_MATCHES
+    "// ==UserScript==\n// @name m365linux-keep-teams-active\n"
+    + _matches(ServiceId.TEAMS)
     + "// @run-at document-start\n// ==/UserScript==\n"
     + """(() => {
   const D = Document.prototype;
@@ -137,12 +144,23 @@ KEEP_ACTIVE_JS = (
   fixed(D, "webkitHidden", false);
   fixed(D, "visibilityState", "visible");
   fixed(D, "webkitVisibilityState", "visible");
-  D.hasFocus = () => true;
   const stop = (e) => { if (e.target === window || e.target === document) e.stopImmediatePropagation(); };
-  for (const t of ["visibilitychange", "webkitvisibilitychange", "blur"]) window.addEventListener(t, stop, true);
+  for (const t of ["visibilitychange", "webkitvisibilitychange"]) window.addEventListener(t, stop, true);
   setInterval(() => document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })), 240000);
 })();
 """
+)
+
+NOTIFY_NAME = "m365linux-ask-notifications"
+# The engine keeps no permission answers (ADR-0010), so every Teams/Outlook page started with Notification.permission
+# "default": Teams checks for "granted" before each desktop notification and stopped asking after showing its banner
+# three times, so none was ever shown [Verified 2026-12-11 in Teams' code and log]. Asking at document creation gets
+# MOD-PERM's answer (granted unless notifications are off in Settings) before the page's own code runs.
+NOTIFY_JS = (
+    "// ==UserScript==\n// @name m365linux-ask-notifications\n"
+    + _matches(ServiceId.TEAMS, ServiceId.OUTLOOK)
+    + "// @run-at document-start\n// ==/UserScript==\n"
+    + 'if (window.Notification && Notification.permission === "default") Notification.requestPermission();\n'
 )
 
 
@@ -230,6 +248,7 @@ class QtEngine(QObject):
             Callable[[PageId, QWebEngineDesktopMediaRequest, str, Callable[[bool], None]], None] | None
         ) = None
         self.on_page_closing: Callable[[PageId], None] | None = None
+        self.on_title: Callable[[ServiceId, str], None] | None = None  # service pages only; "" when closed
         self.profile = self._make_profile(profile_name, profile_dir, cache_dir, staging_dir)
 
     # ------------------------------------------------------------ FN-WEB-01 profile
@@ -241,15 +260,22 @@ class QtEngine(QObject):
         p.setPersistentPermissionsPolicy(QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime)  # ADR-0010
         p.setDownloadPath(staging_dir)
         p.setSpellCheckEnabled(False)
+        # Plain Chrome UA like teams-for-linux: Teams treats "QtWebEngine/x" as an unknown browser.
+        p.setHttpUserAgent(re.sub(r" QtWebEngine/\S+", "", p.httpUserAgent()))
         p.setNotificationPresenter(self._present_notification)
         p.downloadRequested.connect(self._on_download)
-        keep = QWebEngineScript()
-        keep.setName(KEEP_ACTIVE_NAME)
-        keep.setSourceCode(KEEP_ACTIVE_JS)  # its @match lines limit it to Teams
-        keep.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-        keep.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)  # must replace what Teams' own code reads
-        keep.setRunsOnSubFrames(False)
-        p.scripts().insert(keep)
+        W = QWebEngineScript.ScriptWorldId
+        for script_name, source, world in (
+            (KEEP_ACTIVE_NAME, KEEP_ACTIVE_JS, W.MainWorld),  # must replace what Teams' own code reads
+            (NOTIFY_NAME, NOTIFY_JS, W.ApplicationWorld),  # out of the page's reach
+        ):
+            script = QWebEngineScript()
+            script.setName(script_name)
+            script.setSourceCode(source)  # its @match lines limit where it runs
+            script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            script.setWorldId(world)
+            script.setRunsOnSubFrames(False)
+            p.scripts().insert(script)
         self._adblock = AdBlocker(self)  # kept referenced: the profile does not own it
         p.setUrlRequestInterceptor(self._adblock)
         s = p.settings()
@@ -305,7 +331,16 @@ class QtEngine(QObject):
         self._pages[pid] = page
         self._meta[pid] = _Meta(kind, service)
         self._connect(page)
+        if kind is PageKind.SERVICE and service is not None:
+            page.titleChanged.connect(lambda t, s=service: self._title(s, t))
         return pid
+
+    def _title(self, service: ServiceId, title: str) -> None:
+        if self.on_title is not None:
+            try:
+                self.on_title(service, title)
+            except Exception:
+                log.exception("title handler failed")
 
     def _connect(self, page: _Page) -> None:
         pid = page.pid
@@ -344,7 +379,9 @@ class QtEngine(QObject):
 
     def close_page(self, page: PageId) -> None:
         p = self._pages.pop(page, None)
-        self._meta.pop(page, None)
+        meta = self._meta.pop(page, None)
+        if meta is not None and meta.kind is PageKind.SERVICE and meta.service is not None:
+            self._title(meta.service, "")  # a closed page has no unread messages to show
         for rid, (owner, perm) in list(self._perms.items()):
             if owner == page:
                 self._perms.pop(rid, None)
@@ -470,6 +507,8 @@ class QtEngine(QObject):
                 # Only right after the user picked a screen for this page and origin (D-084), once.
                 token = self._screen_tokens.pop(page, None)
                 fresh = token is not None and token[0] == origin and time.monotonic() - token[1] <= SCREEN_TOKEN_S
+                trace.info("screen page=%s %s %s picked=%s -> %s", page, origin, perm.permissionType().name,
+                           token[0] if token else None, "GRANT" if fresh else "DENY")  # fmt: skip
                 perm.grant() if fresh else perm.deny()
                 return
             rid = self._rid()

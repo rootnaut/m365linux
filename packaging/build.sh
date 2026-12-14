@@ -53,7 +53,10 @@ install -m 0644 "$ROOT/LICENSE" "$APPDIR/LICENSE"
 
 echo "==> packaging"
 rm -f "$DIST/"m365linux*"$VERSION"*
-for fmt in deb rpm archlinux; do
+# H.264 engine (ADR-0017): packaging/build-engine.sh leaves a Qt WebEngine that uses this system's FFmpeg and
+# OpenH264. Only the .deb gets it, depending on exactly those libraries; the other formats keep the wheel's engine.
+OVERLAY="$TOOLS/engine/overlay/PySide6"
+for fmt in rpm archlinux $([ -d "$OVERLAY" ] || echo deb); do
     (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f packaging/nfpm.yaml -p "$fmt" -t "$DIST/")
 done
 # AppImage: the same tree; the launcher doubles as AppRun. No AppArmor profile can match its changing mount
@@ -66,5 +69,18 @@ install -m 0644 "$ROOT/assets/m365linux-512.png" "$APPIMG/m365linux.png"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$TOOLS/appimagetool" -n --runtime-file "$TOOLS/appimage-runtime" \
     "$APPIMG" "$DIST/m365linux-$VERSION-x86_64.AppImage"
 tar -czf "$DIST/m365linux-$VERSION-linux-x86_64.tar.gz" -C "$ROOT/build" --transform "s|^m365linux|m365linux-$VERSION|" m365linux
+if [ -d "$OVERLAY" ]; then
+    echo "==> .deb with the H.264 engine (system FFmpeg + OpenH264)"
+    cp -a "$OVERLAY/." "$L/python3.12/site-packages/PySide6/"
+    # The packages that provide the codec libraries the engine links, as installed here (e.g. libopenh264-7).
+    deps=$(readelf -d "$OVERLAY/Qt/lib/libQt6WebEngineCore.so.6" \
+        | sed -n 's/.*NEEDED.*\[\(lib\(avcodec\|avformat\|avutil\|openh264\|opus\|webp\|webpmux\|webpdemux\)\.so\.[0-9]*\)\]/\1/p' \
+        | while read -r so; do dpkg -S "/usr/lib/x86_64-linux-gnu/$so" | cut -d: -f1; done | sort -u | paste -sd, - | sed 's/,/, /g')
+    [ -n "$deps" ] || { echo "no codec libraries found in the H.264 engine" >&2; exit 1; }
+    grep -q 'libdbus-1-3]' "$ROOT/packaging/nfpm.yaml" || { echo "nfpm.yaml deb depends changed: update build.sh" >&2; exit 1; }
+    sed "s/libdbus-1-3]/libdbus-1-3, $deps]/" "$ROOT/packaging/nfpm.yaml" > "$ROOT/build/nfpm-h264.yaml"
+    (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f build/nfpm-h264.yaml -p deb -t "$DIST/")
+    echo "    depends on: $deps"
+fi
 (cd "$DIST" && sha256sum m365linux*"$VERSION"* > "SHA256SUMS-$VERSION")
 ls -lh "$DIST"

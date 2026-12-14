@@ -18,5 +18,6 @@
 | [ADR-0012](ADR-0012-import-linter-layer-rules.md) | Enforce layer rules with import-linter | Accepted |
 | [ADR-0013](ADR-0013-ports-and-adapters-structure.md) | Ports & adapters structure (extends ADR-0003) | Accepted |
 | [ADR-0014](ADR-0014-stateless-domain-helpers-in-adapters.md) | Adapters may call stateless domain helpers | Accepted |
-| [ADR-0015](ADR-0015-pypi-wheels-x11-screen-share.md) | Keep PyPI wheels; screen sharing on X11 only in v1 | Accepted |
+| [ADR-0015](ADR-0015-pypi-wheels-x11-screen-share.md) | Keep PyPI wheels; screen sharing on X11 only in v1 | Accepted (H.264: see ADR-0017) |
 | [ADR-0016](ADR-0016-freeze-word-and-excel.md) | Freeze Word and Excel instead of discarding them; GPU rasterization | Accepted |
+| [ADR-0017](ADR-0017-h264-engine-for-teams-screen-sharing.md) | Rebuild Qt WebEngine with H.264 so Teams screen sharing works | Accepted (owner's own builds) |

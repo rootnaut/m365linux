@@ -2,6 +2,7 @@
 
 import random
 from dataclasses import replace
+from urllib.parse import quote
 
 import pytest
 
@@ -49,6 +50,16 @@ AUTH_3P = (
 TEAMS = "https://teams.microsoft.com/v2/"
 DOC = "https://contoso-my.sharepoint.com/personal/u/Documents/plan.docx"
 EXAMPLE = "https://example.com/page"
+NESTED = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"  # an app embedded in Teams (nested app authentication)
+OUTLOOK_FP = "9199bf20-a13f-4107-85dc-02114787ef48"
+
+
+def brokered(prompt="none", broker=FP, back="https://teams.microsoft.com/v2", redirect="brk-multihub://m365.cloud.microsoft/"):
+    """A sign-in for an embedded app, brokered by its host app (the parameters Teams' own script sends)."""
+    q = f"client_id={NESTED}&redirect_uri={quote(redirect, safe='')}"
+    q += f"&brk_client_id={broker}&brk_redirect_uri={quote(back, safe='')}"
+    q += f"&prompt={prompt}" if prompt else ""
+    return "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?" + q
 
 
 def ev(url, typ=NavType.LINK, user=False, frame=FrameKind.MAIN):
@@ -157,6 +168,12 @@ class TestSignIn:
     def test_user_click_to_signin_is_blocked_in_app(self):  # D-045 B2, D-092: never the browser
         s = service_page()
         assert go(s, AUTH, user=True).decision.kind is BLOCK
+
+    def test_silent_sign_in_brokered_by_the_page_own_service(self):
+        s = service_page()
+        assert go(s, brokered()).decision.kind is ALLOW  # Teams' own script, silent, answered at Teams' address
+        assert go(s, brokered(prompt=None)).decision.kind is BLOCK  # an interactive embedded-app sign-in stays out
+        assert go(s, brokered(broker=OUTLOOK_FP, back="https://outlook.office.com/mail/")).decision.kind is BLOCK
 
 
 class TestConsent:
@@ -350,6 +367,16 @@ class TestSubframes:
         assert self.sub(service_page(), AUTH_3P).decision.kind is BLOCK
         assert self.sub(service_page(), AUTH + "&prompt=consent").decision.kind is BLOCK
 
+    def test_silent_renewal_brokered_for_an_embedded_app(self):
+        """Teams renews its embedded apps' tokens in a hidden frame, for their own client ids, brokered by Teams.
+        Blocked, Teams stalled after a day without the app until a reload or a new sign-in (2026-12-09)."""
+        assert self.sub(service_page(), brokered()).decision.kind is ALLOW
+        for url in (brokered(prompt=None), brokered(prompt="login"), brokered(prompt="consent"),
+                    brokered(broker="11111111-2222-3333-4444-555555555555"), brokered(back="https://example.com/v2"),
+                    brokered(back="http://teams.microsoft.com/v2"), brokered() + f"&brk_client_id={FP}",
+                    brokered(redirect="https://example.com/cb")):  # the code must go back to the broker  # fmt: skip
+            assert self.sub(service_page(), url).decision.kind is BLOCK, url
+
     def test_live_probe_frame_allowed(self):  # D-075
         assert self.sub(service_page(), "https://login.live.com/Me.htm").decision.kind is ALLOW
 
@@ -373,14 +400,55 @@ class TestUtility:
         r = go(r.state, "https://contoso-my.sharepoint.com/personal/x", NavType.REDIRECT)
         assert r.decision.kind is BLOCK and r.org_candidate.host == "contoso-my.sharepoint.com"
 
+    def lookup(self, url=cat.ORG_LOOKUP_URL):
+        s = mark_app_start(self.org_page(), parse_url(url), now=0.0)
+        r = go(s, url, NavType.TYPED, True)
+        assert r.decision.kind is ALLOW
+        return r.state
+
+    # Microsoft's launcher signs in with form_post back to itself, then moves on [Verified 2026-12-14].
+    LAUNCH_AUTH = ("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id="
+                   "4765445b-32c6-49b0-83e6-1d93765276ca&redirect_uri=https%3A%2F%2Fwww.office.com%2Flandingv2"
+                   "&response_mode=form_post&scope=openid")  # fmt: skip
+
+    def signed_in_at_launcher(self, url=cat.ORG_LOOKUP_URL):
+        r = go(self.lookup(url), self.LAUNCH_AUTH, NavType.REDIRECT)
+        assert r.decision.kind is ALLOW
+        s = commit(r.state, self.LAUNCH_AUTH)
+        r = go(s, "https://www.office.com/landingv2", NavType.FORM)
+        assert r.decision.kind is ALLOW
+        return commit(r.state, "https://www.office.com/landingv2")
+
+    def test_launcher_form_post_sign_in(self):
+        r = go(self.signed_in_at_launcher(), "https://contoso-my.sharepoint.com/personal/x", NavType.OTHER)
+        assert r.decision.kind is BLOCK and r.org_candidate.host == "contoso-my.sharepoint.com"
+
+    def test_own_address_straight_from_the_launcher(self):
+        s = self.signed_in_at_launcher(cat.ORG_SITE_LOOKUP_URL)
+        r = go(s, "https://sites.contoso.com/_layouts/15/sharepoint.aspx", NavType.REDIRECT)
+        assert r.decision.kind is BLOCK and r.org_candidate.host == "sites.contoso.com"
+
+    def test_own_address_never_from_the_sign_in(self):  # federated sign-in pages are not the organisation's files
+        r = go(self.lookup(), self.LAUNCH_AUTH, NavType.REDIRECT)
+        r = go(commit(r.state, self.LAUNCH_AUTH), "https://sts.contoso.com/adfs/ls/", NavType.REDIRECT)
+        assert r.decision.kind is BLOCK and r.org_candidate is None
+
+    def test_launcher_chain_needs_the_app_start(self):
+        s = commit(self.org_page(), "https://evil.example/")
+        assert go(s, "https://www.office.com/landingv2", NavType.FORM).decision.kind is BLOCK
+        r = go(self.lookup(), "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id="
+               "4765445b-32c6-49b0-83e6-1d93765276ca&redirect_uri=https%3A%2F%2Fevil.example%2F", NavType.REDIRECT)
+        assert r.decision.kind is BLOCK  # the sign-in may only return to the launcher
+
     def test_no_candidate_without_app_start(self):
         r = go(self.org_page(), "https://contoso-my.sharepoint.com/", NavType.REDIRECT)
         assert r.decision.kind is BLOCK and r.org_candidate is None
 
     def test_no_candidate_for_lookalike(self):
-        s = mark_app_start(self.org_page(), parse_url(cat.ORG_LOOKUP_URL), now=0.0)
-        r = go(s, cat.ORG_LOOKUP_URL, NavType.TYPED, True)
-        r = go(r.state, "https://evil-my.sharepoint.com.attacker.com/", NavType.REDIRECT)
+        # Never derived as a SharePoint tenant (MOD-TENANT); and only the launcher can name an organisation's own
+        # address, which MOD-ORG then needs twice (OneDrive, SharePoint) and the user confirms.
+        r = go(self.lookup(), self.LAUNCH_AUTH, NavType.REDIRECT)
+        r = go(commit(r.state, self.LAUNCH_AUTH), "https://evil-my.sharepoint.com.attacker.com/", NavType.REDIRECT)
         assert r.decision.kind is BLOCK and r.org_candidate is None
 
     def test_clicks_never_apply(self):
@@ -461,6 +529,24 @@ class TestNewWindow:
         )  # own-app pop-out stays in app (D-098)
         assert self.nw("file:///x") is WindowDecisionKind.BLOCK
         assert self.nw("garbage") is WindowDecisionKind.BLOCK
+
+    def test_clicked_chat_link_via_long_teams_safe_links_page_goes_to_browser(self):
+        safe = ("https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html"
+                "?url=https%3A%2F%2Fexample.com%2F&pc=" + "a" * 3000)  # fmt: skip
+        r = decide_new_window(NewWindowEvent(safe, True), service_page(), APP)
+        assert r.kind is WindowDecisionKind.OPEN_IN_BROWSER and r.url == safe
+
+    def test_teams_safe_links_page_around_an_own_document_opens_it_in_its_app(self):
+        doc = "https://contoso.sharepoint.com/:x:/g/personal/u/EaBc?e=1"
+        safe = ("https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url="
+                + quote(doc, safe="") + "&locale=en-us&pc=" + "a" * 3000)  # fmt: skip
+        r = decide_new_window(NewWindowEvent(safe, True), service_page(), APP)
+        assert r.kind is WindowDecisionKind.OPEN_IN_SERVICE and r.target_service is ServiceId.EXCEL and r.url == doc
+        # Setting off, organisation unknown, another tenant: the browser, through Microsoft's link check.
+        cases = ((safe, BRW), (safe, NavContext(None, True, now=0.0)), (safe.replace("contoso", "fabrikam"), APP))
+        for url, ctx in cases:
+            r = decide_new_window(NewWindowEvent(url, True), service_page(), ctx)
+            assert r.kind is WindowDecisionKind.OPEN_IN_BROWSER and r.url == url
 
     def test_opener_popup(self):
         p = decide_new_window(NewWindowEvent("", True), service_page(), APP).popup_state

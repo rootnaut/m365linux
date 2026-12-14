@@ -55,6 +55,7 @@ parts:
   m365linux:
     plugin: python
     source: .
+    python-requirements: [requirements.txt] # same pinned, hash-checked wheels as the other packages
     build-packages:
       - python3-venv
     stage-packages: # what the PyPI Qt WebEngine needs beyond the gnome extension

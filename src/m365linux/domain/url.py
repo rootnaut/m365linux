@@ -24,6 +24,9 @@ from m365linux.domain.types import (
 
 MAX_URL = 2048  # hand-off, mailto and compose limit (FR-F7-23)
 MAX_PARSE_URL = 8192  # Microsoft sign-in URLs can be long (security review 2026-11-07)
+# Teams opens every chat link through its Safe Links page on these hosts; the wrapped link plus Teams'
+# context runs past MAX_URL, and handing the page itself over keeps Microsoft's link check in the browser.
+SAFE_LINKS_HOSTS = frozenset({"teams.public.onecdn.static.microsoft", "statics.teams.cdn.office.net"})
 DEFAULT_PORTS = {"https": 443, "http": 80, "wss": 443, "ws": 80}
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.\-]*$")
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?$")
@@ -241,9 +244,20 @@ def sanitize_for_handoff(url: NormalizedUrl) -> str:
         out += "?" + quote(url.query, safe=_URI_SAFE.replace("#", ""))
     if url.fragment:
         out += "#" + quote(url.fragment, safe=_URI_SAFE)
-    if len(out) > MAX_URL:
+    if len(out) > (MAX_PARSE_URL if url.scheme == "https" and url.host in SAFE_LINKS_HOSTS else MAX_URL):
         raise HandoffRejected
     return out
+
+
+def safe_links_target(url: NormalizedUrl) -> NormalizedUrl | None:
+    """The link inside Teams' Safe Links page (``…/safelinks/…/atp-safelinks.html?url=<link>``), or None."""
+    if not is_secure_default(url) or url.host not in SAFE_LINKS_HOSTS or "safelinks" not in path_segments(url.path):
+        return None
+    raw = next((v for k, v in query_params(url.query) if k == "url"), "")
+    try:  # re-encode: a file name with spaces or accents decodes to text the strict parser refuses
+        return parse_url(quote(raw, safe=_URI_SAFE)) if raw else None
+    except InvalidUrl:
+        return None
 
 
 def serialise(u: NormalizedUrl) -> str:

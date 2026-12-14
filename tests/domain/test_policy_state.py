@@ -3,7 +3,7 @@
 import pytest
 
 from m365linux.domain import perm, signin, workspace
-from m365linux.domain.tenant import derive_org_hosts, validate_org_hosts
+from m365linux.domain.tenant import derive_org_hosts, own_org_host, validate_org_hosts
 from m365linux.domain.types import (
     AuditType,
     CommitObservation,
@@ -285,6 +285,27 @@ class TestTenant:
         assert validate_org_hosts("evil.sharepoint.com", "contoso-my.sharepoint.com") is None
         assert validate_org_hosts("*.sharepoint.com", "*-my.sharepoint.com") is None
         assert validate_org_hosts(None, 3) is None
+
+    def test_own_addresses(self):  # an organisation's own SharePoint addresses (FN-TEN-03)
+        assert own_org_host(parse_url("https://mydocs.contoso.com/personal/x")) == "mydocs.contoso.com"
+        for raw in (
+            "https://contoso.sharepoint.com/",
+            "https://x.office.com/",
+            "https://www.office.com/",
+            "https://login.microsoftonline.com/",
+            "https://teams.microsoft.com/",
+            "https://10.0.0.1/",
+            "https://intranet/",
+            "http://mydocs.contoso.com/",
+            "https://mydocs.contoso.com:8443/",
+            "https://x.azurewebsites.net/",
+            "https://res.cdn.office.net/",
+        ):
+            assert own_org_host(parse_url(raw)) is None, raw
+        assert validate_org_hosts("sites.contoso.com", "mydocs.contoso.com")
+        assert validate_org_hosts("mydocs.contoso.com", "mydocs.contoso.com") is None
+        assert validate_org_hosts("sites.contoso.com", "x.sharepoint.com") is None
+        assert validate_org_hosts("www.office.com", "mydocs.contoso.com") is None
 
     def test_repr_hides_org(self):
         assert "contoso" not in repr(derive_org_hosts(parse_url("https://contoso-my.sharepoint.com/")))

@@ -74,6 +74,7 @@ class TestCaps:
         p = LinuxPlatform({"HOME": str(tmp_path)}, lambda: "xcb", lambda: "6.12", lambda: True, "m365linux")
         f = tmp_path / ".config" / "autostart" / "m365linux.desktop"
         assert p.set_autostart(True) and "Exec=m365linux" in f.read_text()
+        assert "X-GNOME-Autostart-Delay=" in f.read_text()
         assert p.set_autostart(False) and not f.exists()
 
 
@@ -87,7 +88,8 @@ class TestExt:
             ("javascript:alert(1)", False),
             ("mailto:a@b.c", False),
             ("https://exa mple.com/", False),
-            ("https://example.com/" + "a" * 3000, False),
+            ("https://teams.public.onecdn.static.microsoft/s?pc=" + "a" * 3000, True),  # Safe Links
+            ("https://example.com/" + "a" * 9000, False),
             ("", False),
         ],
     )

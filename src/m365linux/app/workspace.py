@@ -120,6 +120,7 @@ class WorkspaceCoordinator(BasePageOwner):
         self._gate_passed = True
         self._schedule_tick()
         if previous_session:
+            self.select_service(ServiceId.OUTLOOK)  # signed in with Teams' session: mail alerts from the start
             self.select_service(ServiceId.TEAMS)
         else:
             self._view.show_welcome()
@@ -215,6 +216,8 @@ class WorkspaceCoordinator(BasePageOwner):
             log.error("settings save failed")
             self._view.show_message(message(MessageKey.SAVE_FAILED, what="the settings"))
         self._p.set_context(self._profile.org, new.office_in_app, new.notifications)
+        if new.office_in_app and not old.office_in_app and self._profile.org is None and not self._profile.personal:
+            self.start_org_lookup()  # only own-organisation files open in the app: learn its address (asks once)
         if new.notifications != old.notifications:
             self._notify.set_enabled(new.notifications)
         if new.autostart != old.autostart:

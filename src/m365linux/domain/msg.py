@@ -171,6 +171,13 @@ _T: dict[MessageKey, tuple[str, str, str, str, str | None]] = {
         "Quit the app and start it again. Your local data is deleted before anything loads.",
         "sign-out",
     ),
+    MessageKey.SCALE_CHANGED: (
+        "Display scaling changed",
+        "The mouse pointer may look too big or too small in this app.",
+        "The app sets the pointer size when it starts, and your display scaling changed since then.",
+        "Restart the app to fix it.",
+        None,
+    ),
 }
 
 

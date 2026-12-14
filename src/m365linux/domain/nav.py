@@ -21,7 +21,7 @@ from dataclasses import replace
 
 from m365linux.domain import catalogue as cat
 from m365linux.domain.audev import intent
-from m365linux.domain.tenant import derive_org_hosts
+from m365linux.domain.tenant import derive_org_hosts, own_org_host
 from m365linux.domain.types import (
     AuditIntent,
     AuditType,
@@ -52,7 +52,9 @@ from m365linux.domain.url import (
     is_secure_default,
     parse_mailto,
     parse_url,
+    safe_links_target,
     sanitize_for_handoff,
+    serialise,
 )
 
 TOKEN_TTL_S = 10.0
@@ -309,6 +311,11 @@ def _decide_main(
         if u.host in opener_hosts:
             return _result(ALLOW, st, u)
         return _browser_or_block(click, st, u)
+    # M10s — Teams wraps chat links in its Safe Links page: one to an own-organisation document opens in its
+    # app like the bare link would (M10). Every other wrapped link still goes through Microsoft's check.
+    inner = safe_links_target(u) if click and ctx.office_in_app else None
+    if inner is not None and (inner_doc := document_service(inner, ctx.org_hosts)) is not None:
+        return _result(IN_SERVICE, st, inner, target=inner_doc, url=serialise(inner))
     # M10 / M10b — own-organisation documents
     doc = document_service(u, ctx.org_hosts)
     if doc is not None:
@@ -384,34 +391,41 @@ def _service_logout(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navi
 
 def _decide_utility(st: NavState, ctx: NavContext, u: NormalizedUrl, event: NavigationEvent) -> NavResult:
     """M2u — hidden helper pages (sign-out, organisation lookup)."""
+    lookup = st.purpose is UtilityPurpose.ORG_LOOKUP
     if st.chain_app_started and event.nav_type is not NavType.REDIRECT:
-        # The app-started target itself — only the fixed address for this purpose (defence in depth).
-        expected = cat.sign_out_url() if st.purpose is UtilityPurpose.SIGN_OUT else cat.ORG_LOOKUP_URL
+        # The app-started target itself — only the fixed addresses for this purpose (defence in depth).
+        expected = (cat.ORG_LOOKUP_URL, cat.ORG_SITE_LOOKUP_URL) if lookup else (cat.sign_out_url(),)
         try:
-            ok = u == parse_url(expected)
+            ok = any(u == parse_url(e) for e in expected)
         except Exception:
             ok = False
         return _result(ALLOW if ok else BLOCK, st, u)
-    if not st.chain_app_started:
+    # The launcher's sign-in answers with a form post to the launcher, whose page moves on by script: in the
+    # hidden lookup page, a step from a page still on the launcher or the sign-in continues the app's chain.
+    prev = st.chain_host or st.committed_host
+    if not (st.chain_app_started or (lookup and prev in cat.LAUNCHER_HOSTS | cat.SIGNIN_HOSTS)):
         return _result(BLOCK, st, u)
     if st.purpose is UtilityPurpose.SIGN_OUT and cat.is_sign_out_url(u):
         return _result(ALLOW, st, u)
-    if st.purpose is UtilityPurpose.ORG_LOOKUP and _is_org_candidate(u):
+    if lookup and _is_org_candidate(u, prev):
         return _result(BLOCK, st, u, org_candidate=u)  # never rendered (D-065 B5)
     if cat.is_sign_in_host(u) and is_secure_default(u) and not cat.is_consent_request(u):
-        if cat.is_sign_in_path(u) and cat.is_first_party_signin(u) and cat.return_targets_ok(u):
+        back = cat.LAUNCHER_HOSTS if lookup else frozenset()
+        if cat.is_sign_in_path(u) and cat.is_first_party_signin(u) and cat.return_targets_ok(u, back):
             return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
-    # Service hosts reached inside the app-started chain (e.g. office.com → *.cloud.microsoft)
-    if st.purpose is UtilityPurpose.ORG_LOOKUP and cat.service_for_url(u, None) is not None:
+    # The launcher and service hosts reached inside the app-started chain (e.g. office.com → *.cloud.microsoft)
+    if lookup and is_secure_default(u) and (u.host in cat.LAUNCHER_HOSTS or cat.service_for_url(u, None)):
         return _result(ALLOW, st, u)
     return _result(BLOCK, st, u)
 
 
-def _is_org_candidate(u: NormalizedUrl) -> bool:
+def _is_org_candidate(u: NormalizedUrl, prev: str | None) -> bool:
+    """<t>-my.sharepoint.com (same strict rule as MOD-TENANT, no second copy), or an organisation's own address
+    straight from the launcher: never from the sign-in, which sends federated accounts to their own sign-in page."""
     try:
-        derive_org_hosts(u)  # same strict rule as MOD-TENANT (no second copy)
+        derive_org_hosts(u)
     except Exception:
-        return False
+        return prev in cat.LAUNCHER_HOSTS and own_org_host(u) is not None
     return True
 
 

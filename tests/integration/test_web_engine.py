@@ -20,6 +20,7 @@ from m365linux.domain.types import (
     NavType,
     PageKind,
     PermDecisionKind,
+    PermissionType,
     ServiceId,
     WindowDecisionKind,
 )
@@ -150,6 +151,56 @@ def test_teams_pages_get_the_keep_active_script(engine):
     found = e.profile.scripts().find(KEEP_ACTIVE_NAME)
     assert len(found) == 1 and "@match https://teams.microsoft.com/*" in found[0].sourceCode()
     assert "outlook" not in found[0].sourceCode()
+    # Focus stays real: Teams shows a desktop notification only while document.hasFocus() is false.
+    assert "hasFocus" not in found[0].sourceCode() and '"blur"' not in found[0].sourceCode()
+
+
+def test_teams_and_outlook_ask_for_notifications_through_the_policy(qtbot, engine, server):
+    """The engine keeps no permission answers (ADR-0010), so without asking every page starts at "default"
+    and Teams never shows a desktop notification. The app's script asks; the policy answers."""
+    from PySide6.QtWebEngineCore import QWebEngineScript
+
+    from m365linux.infra.web import NOTIFY_NAME
+
+    e, policy, _ = engine
+    (script,) = e.profile.scripts().find(NOTIFY_NAME)
+    src = script.sourceCode()
+    assert "@match https://teams.cloud.microsoft/*" in src and "@match https://outlook.office.com/*" in src
+    assert "word" not in src and not script.runsOnSubFrames()
+    assert script.worldId() == QWebEngineScript.ScriptWorldId.ApplicationWorld  # out of the page's reach
+    asked = []
+    policy.decide_permission = lambda page, rid, origin, pt: asked.append(pt) or PermDecisionKind.GRANT
+    pid = _loaded(qtbot, e, server)  # 127.0.0.1 is no Teams host, so run the script's code by hand
+    e.qpage(pid).runJavaScript(src, QWebEngineScript.ScriptWorldId.ApplicationWorld)
+    qtbot.waitUntil(lambda: asked == [PermissionType.NOTIFICATIONS], timeout=5000)
+    seen: list[str] = []
+
+    def granted() -> None:
+        e.qpage(pid).runJavaScript("Notification.permission", 0, seen.append)  # the page's own world
+        assert seen and seen[-1] == "granted"
+
+    qtbot.waitUntil(granted, timeout=5000)
+
+
+def test_service_page_title_reaches_on_title_and_clears_on_close(qtbot, engine, server):
+    """The dock badge reads Teams' unread count from the page title; a closed page must clear it."""
+    e, _, events = engine
+    titles: list[tuple[ServiceId, str]] = []
+    e.on_title = lambda s, t: titles.append((s, t))
+    popup = e.create_page(PageKind.POPUP, ServiceId.TEAMS)  # only service pages count
+    popup_titles: list[str] = []
+    e.qpage(popup).titleChanged.connect(popup_titles.append)
+    e.load(popup, server + "/allowed2")
+    qtbot.waitUntil(lambda: LoadResult.OK in events.loads, timeout=15000)
+    e.qpage(popup).runJavaScript("document.title = '(9) popup'")
+    qtbot.waitUntil(lambda: "(9) popup" in popup_titles, timeout=5000)  # the popup really has the title
+    pid = e.create_page(PageKind.SERVICE, ServiceId.TEAMS)
+    e.load(pid, server + "/allowed")
+    qtbot.waitUntil(lambda: events.loads.count(LoadResult.OK) >= 2, timeout=15000)
+    e.qpage(pid).runJavaScript("document.title = '(3) Chat | Microsoft Teams'")
+    qtbot.waitUntil(lambda: (ServiceId.TEAMS, "(3) Chat | Microsoft Teams") in titles, timeout=5000)
+    e.close_page(pid)
+    assert titles[-1] == (ServiceId.TEAMS, "") and not any("(9)" in t for _, t in titles)
 
 
 def test_own_load_is_typed_and_commits(qtbot, engine, server):
@@ -203,6 +254,7 @@ def test_profile_is_hardened(engine):
     p = e.profile
     assert p.persistentPermissionsPolicy() is QWebEngineProfile.PersistentPermissionsPolicy.AskEveryTime
     assert not p.isOffTheRecord()
+    assert "QtWebEngine" not in p.httpUserAgent() and " Chrome/" in p.httpUserAgent()
     s = p.settings()
     A = QWebEngineSettings.WebAttribute
     assert not s.testAttribute(A.PluginsEnabled) and not s.testAttribute(A.ErrorPageEnabled)

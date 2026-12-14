@@ -3,6 +3,27 @@
 All notable changes to M365 Linux. Download packages from
 [GitHub Releases](https://github.com/sysn00b/m365linux/releases).
 
+## 1.1.0
+
+### Added
+- Teams screen sharing works in the .deb: its browser engine uses the system's H.264 codecs (FFmpeg,
+  OpenH264), which the package installs.
+- Outlook signs in and loads together with Teams when the app starts, so mail notifications arrive from the
+  start.
+- Teams meetings and calls pop up on the desktop and stay until clicked; chats and mail play a sound. The
+  tray icon blinks and the dock icon shows the unread count.
+- Reload button and F5 for the shown app.
+- Option to keep the Teams status Available while the app is open.
+
+### Fixed
+- Word, Excel and PowerPoint files of your organisation open in the app's Word, Excel and PowerPoint tabs
+  again: the organisation lookup works with Microsoft's current sign-in, and with organisations whose
+  SharePoint has its own web address.
+- Links in Teams chats to your organisation's documents open in their app instead of the browser.
+- Teams no longer stalls after a day without a reload or a new sign-in.
+- Teams desktop notifications are no longer silently dropped.
+- No white band while the window is resized in dark mode.
+
 ## 1.0.7
 
 ### Fixed

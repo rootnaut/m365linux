@@ -80,8 +80,23 @@ def test_restarter_starts_isolated_instance_from_home_then_exits(qtbot, wired):
 def test_restarter_failure_raises():
     from m365linux.main import gui
 
+    r = gui.Restarter(start_detached=lambda *a: False, exit_app=lambda c: None, env={})
     with pytest.raises(OSError):
-        gui.Restarter(start_detached=lambda *a: False, exit_app=lambda c: None, env={}).restart()
+        r.restart()
+    gui._restart_now(r)  # the scale prompt's Restart button: logged, never raised into Qt
+
+
+def test_scale_change_on_x11_offers_a_restart(qtbot, wired):
+    """Qt's X11 backend keeps its first pointer size: docking a laptop left the pointer twice as big (2026-12-02)."""
+    from PySide6.QtGui import QGuiApplication
+
+    if QGuiApplication.platformName() != "xcb":
+        pytest.skip("X11 only: Wayland follows the scale itself")
+    w, restarts = wired
+    w.window.on_scale_changed()
+    assert w.window.bar.isVisibleTo(w.window) and w.window.bar._action.text() == "Restart"
+    w.window.bar._action.click()
+    qtbot.waitUntil(lambda: ("exit", 0) in restarts, timeout=2000)
 
 
 def test_clock_schedules_cancels_and_survives_errors(qtbot):

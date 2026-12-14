@@ -6,7 +6,7 @@ from functools import cache
 from importlib import resources
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from m365linux.domain.types import ServiceId
@@ -25,6 +25,7 @@ _PATHS: dict[str, str] = {
     "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     "logout": '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>',
     "offline": '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M3 3l18 18"/>',
+    "reload": '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"/><path d="M20 3.5v5h-5"/>',
     # window controls (the window has no system title bar)
     "minimize": '<path d="M6 12h12"/>',
     "maximize": '<rect x="6" y="6" width="12" height="12" rx="1"/>',
@@ -93,4 +94,28 @@ def logo_icon() -> QIcon:
     ic = QIcon()
     for s in (16, 24, 32, 48, 64, 128, 256):
         ic.addPixmap(logo_pixmap(s, 1.0))
+    return ic
+
+
+_ALERT_COLOR = {ServiceId.TEAMS: "#5B5FC7", ServiceId.OUTLOOK: "#0F6CBD"}
+
+
+@cache
+def alert_icon(service: ServiceId) -> QIcon:
+    """The logo with the service's glyph on a coloured dot, so a Teams alert looks unlike an Outlook one."""
+    ic = QIcon()
+    glyph = svg(SERVICE_ICON.get(service, "doc"), "#FFFFFF")
+    for s in (16, 24, 32, 48, 64, 128):
+        img = _logo().scaled(s, s, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        d = s * 0.6
+        dot = QRectF(s - d, s - d, d, d)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(_ALERT_COLOR.get(service, "#C42B1C")))
+        p.drawEllipse(dot)
+        QSvgRenderer(QByteArray(glyph)).render(p, dot.adjusted(d * 0.2, d * 0.2, -d * 0.2, -d * 0.2))
+        p.end()
+        ic.addPixmap(QPixmap.fromImage(img))
     return ic

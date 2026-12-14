@@ -31,6 +31,26 @@ def dialogs(qtbot):
     return Dialogs(parent)
 
 
+def test_page_tooltips_are_not_shown(qtbot, qapp):
+    """A link's description tooltip covered Teams' reaction bar: page tooltips are never shown. Qt's own
+    tooltip event is sent directly, so the real mouse on a desktop can't disturb the test."""
+    from PySide6.QtCore import QEvent, QPoint
+    from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QToolTip
+
+    from m365linux.ui.window import WebView
+
+    v = WebView()
+    qtbot.addWidget(v)
+    v.resize(400, 300)
+    v.show()
+    qtbot.waitExposed(v)
+    v.setToolTip("link preview text")  # what Qt WebEngine does for an element's title
+    p = QPoint(100, 150)
+    qapp.sendEvent(v, QHelpEvent(QEvent.Type.ToolTip, p, v.mapToGlobal(p)))
+    assert not QToolTip.isVisible()  # checked at once: Qt itself closes a tip the real pointer isn't on
+
+
 def _box(d: Dialogs) -> QMessageBox:
     box = d._open[-1]
     assert isinstance(box, QMessageBox)
@@ -128,6 +148,19 @@ class TestWindow:
         w.show_service(ServiceId.TEAMS, 99)
         w.show_popup(99, "login.microsoftonline.com")
         assert w._views == {} and w._popups == {}
+
+    def test_scale_change_hook_runs_only_when_the_ratio_really_changed(self, qtbot):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+
+        w, _ = self.make(qtbot)
+        calls = []
+        w.on_scale_changed = lambda: calls.append(1)
+        QApplication.sendEvent(w, QEvent(QEvent.Type.DevicePixelRatioChange))
+        assert calls == []  # same ratio as at start
+        w._start_dpr = w.devicePixelRatioF() * 2  # as if started on a 2x screen, then docked to a 1x one
+        QApplication.sendEvent(w, QEvent(QEvent.Type.DevicePixelRatioChange))
+        assert calls == [1]
 
 
 # ---------------------------------------------------------------- M4: screen picker, permission manager
@@ -275,6 +308,20 @@ class TestRedesign:
         w.show()
         w._close.click()  # no tray in the test display: closing quits through the app, as before
         assert [c[0] for c in cmd.calls] == ["quit"]
+
+    def test_notification_blinks_tray_until_window_is_activated(self, qtbot):
+        from PySide6.QtCore import QEvent
+
+        w, _ = self.make(qtbot)
+        w.attention(ServiceId.OUTLOOK)  # window hidden: blink starts with the Outlook glyph
+        assert w._blink.isActive() and w.tray.icon().cacheKey() == w._alert.cacheKey()
+        w._blink_tray()
+        assert not w._lit
+        w.isActiveWindow = lambda: True  # no window manager under Xvfb to activate it
+        w.changeEvent(QEvent(QEvent.Type.ActivationChange))
+        assert not w._blink.isActive()
+        w.attention(ServiceId.TEAMS)  # in front: nothing to flag
+        assert not w._blink.isActive()
 
     def test_autohide_collapses_reveals_and_alt(self, qtbot):
 
@@ -511,6 +558,47 @@ class TestWindowPopupsAndViews:
         for p in pages.values():
             p.deleteLater()
 
+    def test_pages_take_the_window_colour_so_resizing_never_flashes_white(self, qtbot):
+        """While a page redraws at its new size (maximise, restore), the engine fills the new area with the page's
+        base colour, white by default: a white band flashed on every resize, worst in dark mode (2026-12-10)."""
+        from PySide6.QtGui import QColor
+        from PySide6.QtWebEngineCore import QWebEnginePage
+
+        from m365linux.ui.theme import DARK, LIGHT
+
+        pages = {1: QWebEnginePage(), 2: QWebEnginePage()}
+        w, _, _ = self.make(qtbot, pages.get)
+        w.show_service(ServiceId.TEAMS, 1)
+        w.show_popup(2, "login.microsoftonline.com")
+        assert [p.backgroundColor() for p in pages.values()] == [QColor(LIGHT.window)] * 2
+        w.apply_theme(DARK)
+        assert [p.backgroundColor() for p in pages.values()] == [QColor(DARK.window)] * 2
+        w.detach_page(2)
+        w.detach_page(1)
+        for p in pages.values():
+            p.deleteLater()
+
+    def test_f5_and_reload_button_start_the_shown_app_again(self, qtbot):
+        """Teams asks to reconnect after a VPN or network change, and the app had no way to reload (2026-12-02)."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+        from PySide6.QtWebEngineCore import QWebEnginePage
+
+        page = QWebEnginePage()
+        w, cmd, _ = self.make(qtbot, {1: page}.get)
+        keys = {s.key().toString() for s in w.findChildren(QShortcut)}
+        assert "F5" in keys and "Ctrl+R" not in keys  # Ctrl+R belongs to Outlook (reply), Word and Excel
+        f5 = next(s for s in w.findChildren(QShortcut) if s.key() == QKeySequence("F5"))
+        f5.activated.emit()  # welcome screen: nothing to reload
+        w.show_service(ServiceId.TEAMS, 1)
+        f5.activated.emit()
+        w._reload_btn.click()
+        w.show_offline(ServiceId.OUTLOOK)
+        f5.activated.emit()
+        retries = [c for c in cmd.calls if c[0] == "retry"]
+        assert retries == [("retry", ServiceId.TEAMS), ("retry", ServiceId.TEAMS), ("retry", ServiceId.OUTLOOK)]
+        w.detach_page(1)
+        page.deleteLater()
+
     def test_window_commands(self, qtbot, monkeypatch):
         from PySide6.QtWidgets import QApplication
 
@@ -569,7 +657,7 @@ def test_tray_notifier_plain_text_toggle_and_click(qtbot):
     n.set_enabled(False)
     assert n.show(ServiceId.TEAMS, "t", "b") is False
     n.set_enabled(True)
-    assert n.show(ServiceId.TEAMS, "t", "b") is n.available()
+    assert n.show(ServiceId.TEAMS, "t", "b") is True  # handled (sound, tray, dock) even with no pop-up server
     n._last = ServiceId.OUTLOOK
     n._clicked()
     assert clicked == [ServiceId.OUTLOOK]
@@ -583,6 +671,8 @@ def test_theme_detection_never_raises():
     assert theme.tokens() in (theme.LIGHT, theme.DARK)
     assert theme._portal_read("no.such.namespace", "x") is None
     assert not icons.logo_icon().isNull()
+    assert not icons.alert_icon(ServiceId.TEAMS).isNull()
+    assert icons.alert_icon(ServiceId.TEAMS).cacheKey() != icons.alert_icon(ServiceId.OUTLOOK).cacheKey()
 
 
 def test_top_edge_hover_reveals_and_leaving_hides(qtbot):
