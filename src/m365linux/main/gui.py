@@ -311,12 +311,14 @@ def build(
     active = Qt.ApplicationState.ApplicationActive
     badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active)
     engine.on_title = badge.on_title
-    dock = DockIcon(icons.alert_image)
+    dock = DockIcon(lambda s, size: icons.alert_image(s, size, dot=0.45))  # smaller than the tray's: the dock is big
 
-    def alerted(s: ServiceId) -> None:  # tray blinks the glyph, the dock wiggles and shows it, until the user is back
+    def alerted(s: ServiceId) -> None:  # tray blinks the glyph, the dock wiggles, until the user is back
         window.attention(s)
         badge.alert()
-        if QGuiApplication.applicationState() != active:
+        # Owner's rule: Teams shows its unread number at the dock icon's top right (the badge above), mail the
+        # Outlook glyph at its bottom right.
+        if s is ServiceId.OUTLOOK and QGuiApplication.applicationState() != active:
             dock.show(s)
 
     def came_back(state: Qt.ApplicationState) -> None:

@@ -74,7 +74,7 @@ _SOUNDS = {ServiceId.TEAMS: "message-new-instant", ServiceId.OUTLOOK: "message-n
 
 
 class DockIcon:
-    """The alert on the dock's app icon (Ubuntu Dock, GNOME). The dock draws the icon its desktop entry names
+    """The mail alert on the dock's app icon (Ubuntu Dock, GNOME). The dock draws the icon its desktop entry names
     (Icon=m365linux), so the app cannot set it as it sets the tray's: an icon of that name in the user's icon
     folder wins over the installed one, and GNOME rescans icons whenever its app list reloads, which a file
     appearing in the user's applications folder triggers; the dock shows the change about 8 s later [Verified

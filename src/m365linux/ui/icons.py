@@ -100,19 +100,20 @@ def logo_icon() -> QIcon:
 _ALERT_COLOR = {ServiceId.TEAMS: "#5B5FC7", ServiceId.OUTLOOK: "#0F6CBD"}
 
 
-def alert_image(service: ServiceId, s: int) -> QImage:
-    """The logo with the service's glyph on a coloured dot, so a Teams alert looks unlike an Outlook one."""
+def alert_image(service: ServiceId, s: int, dot: float = 0.6) -> QImage:
+    """The logo with the service's glyph on a coloured dot (``dot`` of the width, bottom right), so a Teams alert
+    looks unlike an Outlook one."""
     img = _logo().scaled(s, s, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    d = s * 0.6
-    dot = QRectF(s - d, s - d, d, d)
+    d = s * dot
+    circle = QRectF(s - d, s - d, d, d)
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(_ALERT_COLOR.get(service, "#C42B1C")))
-    p.drawEllipse(dot)
+    p.drawEllipse(circle)
     glyph = svg(SERVICE_ICON.get(service, "doc"), "#FFFFFF")
-    QSvgRenderer(QByteArray(glyph)).render(p, dot.adjusted(d * 0.2, d * 0.2, -d * 0.2, -d * 0.2))
+    QSvgRenderer(QByteArray(glyph)).render(p, circle.adjusted(d * 0.2, d * 0.2, -d * 0.2, -d * 0.2))
     p.end()
     return img
 
