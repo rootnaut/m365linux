@@ -576,6 +576,26 @@ class TestNewWindow:
             r = decide_new_window(NewWindowEvent(url, True), service_page(), ctx)
             assert r.kind is WindowDecisionKind.OPEN_IN_BROWSER and r.url == url
 
+    def test_own_document_from_its_own_app_opens_in_its_tab(self):
+        # PowerPoint's start page opens a file in a new window: a pop-out could never load the organisation's
+        # address, so the file opens in the PowerPoint tab, like a clicked link to it from elsewhere.
+        pp = service_page(ServiceId.POWERPOINT, "https://powerpoint.cloud.microsoft/")
+        deck = "https://contoso-my.sharepoint.com/:p:/g/personal/u/EaBc"
+        r = decide_new_window(NewWindowEvent(deck, True), pp, APP)
+        assert r.kind is WindowDecisionKind.OPEN_IN_SERVICE and r.target_service is ServiceId.POWERPOINT
+        assert r.url == deck
+        assert decide_new_window(NewWindowEvent(deck, True), pp, BRW).kind is WindowDecisionKind.OPEN_IN_BROWSER
+
+    def test_own_document_loaded_into_a_blank_pop_out_opens_in_its_tab(self):
+        pp = service_page(ServiceId.POWERPOINT, "https://powerpoint.cloud.microsoft/")
+        p = decide_new_window(NewWindowEvent("", True), pp, APP).popup_state
+        deck = "https://contoso-my.sharepoint.com/personal/u/Documents/deck.pptx"
+        r = go(p, deck, NavType.OTHER)
+        assert r.decision.kind is IN_SERVICE and r.decision.target_service is ServiceId.POWERPOINT
+        assert go(p, deck, NavType.OTHER, ctx=BRW).decision.kind is BLOCK
+        # Only a document of the pop-out's own app: a Teams pop-out still never moves a tab by script.
+        assert go(TestPopups().popup(), DOC, NavType.OTHER).decision.kind is BLOCK
+
     def test_opener_popup(self):
         p = decide_new_window(NewWindowEvent("", True), service_page(), APP).popup_state
         assert self.nw("about:blank", opener=p) is WindowDecisionKind.BLOCK

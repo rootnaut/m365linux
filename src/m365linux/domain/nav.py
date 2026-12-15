@@ -307,6 +307,10 @@ def _decide_main(
             return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
     # M9 — popup page (non-sign-in host)
     if st.page_kind is PageKind.POPUP:
+        # M9d — a pop-out of an Office app loading one of that app's own-organisation documents (the start page
+        # opens a blank window, then points it at the file): the file opens in the app's tab.
+        if ctx.office_in_app and st.opener is not None and document_service(u, ctx.org_hosts) is st.opener:
+            return _result(IN_SERVICE, st, u, target=st.opener, url=event.url)
         opener_hosts = cat.service_hosts(st.opener, ctx.org_hosts) if st.opener else frozenset()
         if u.host in opener_hosts:
             return _result(ALLOW, st, u)
@@ -497,6 +501,10 @@ def _new_window(event: NewWindowEvent, opener: NavState, ctx: NavContext) -> Win
         return WindowResult(
             WindowDecisionKind.OPEN_IN_SERVICE, url=r.decision.url, target_service=r.decision.target_service
         )
+    if k is ALLOW and svc is document_service(u, ctx.org_hosts):
+        # An own-organisation document of the opener's app (PowerPoint's start page opens files in a new
+        # window): a pop-out could never load the organisation's address (M9), so it opens in the app's tab.
+        return WindowResult(WindowDecisionKind.OPEN_IN_SERVICE, url=event.url, target_service=svc)
     if k is ALLOW:
         # A pop-out of the opener's own app (Outlook "open in new window", Teams pop-out chat) stays in
         # the app as a popup window (D-098, supersedes D-027; teams-for-linux #3203).
