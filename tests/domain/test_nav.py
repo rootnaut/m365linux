@@ -176,6 +176,50 @@ class TestSignIn:
         assert go(s, brokered(broker=OUTLOOK_FP, back="https://outlook.office.com/mail/")).decision.kind is BLOCK
 
 
+class TestOrgPageSignIn:
+    """SharePoint renews its sign-in from its own page: a tab showing the organisation's SharePoint (or a document
+    on it in Word) stayed white because every such step was blocked (owner 2026-12-15)."""
+
+    SP = "00000003-0000-0ff1-ce00-000000000000"
+
+    def login(self, back="https://contoso.sharepoint.com/_forms/default.aspx", cid=SP):
+        return (f"https://login.microsoftonline.com/common/oauth2/authorize?client_id={cid}&response_mode=form_post"
+                f"&response_type=code%20id_token&scope=openid&nonce=1&redirect_uri={quote(back, safe='')}")  # fmt: skip
+
+    def test_sharepoint_and_a_document_page_may_renew_their_sign_in(self):
+        sp = service_page(ServiceId.SHAREPOINT, "https://contoso.sharepoint.com/sites/Sales/")
+        word = service_page(ServiceId.WORD, DOC)  # a document on the organisation's OneDrive, in Word
+        for st, back in ((sp, "https://contoso.sharepoint.com/_forms/default.aspx"),
+                         (word, "https://contoso-my.sharepoint.com/_forms/default.aspx")):  # fmt: skip
+            for typ in (NavType.OTHER, NavType.REDIRECT, NavType.FORM):
+                r = go(st, self.login(back), typ)
+                assert r.decision.kind is ALLOW and r.state.chain_signin_allowed
+
+    def test_a_document_in_word_comes_back_from_the_sign_in(self):
+        back = "https://contoso-my.sharepoint.com/_forms/default.aspx"
+        st = service_page(ServiceId.WORD, DOC)
+        r = go(st, self.login(back), NavType.OTHER)
+        st = commit(r.state, self.login(back))
+        r = go(st, back, NavType.FORM)
+        assert r.decision.kind is ALLOW
+        st = commit(r.state, back)
+        assert go(st, DOC, NavType.REDIRECT).decision.kind is ALLOW
+        # Not with the setting off, and a script on Word's own start page still can't move it to the organisation.
+        assert go(commit(go(service_page(ServiceId.WORD, DOC), self.login(back), NavType.OTHER).state,
+                         self.login(back)), back, NavType.FORM, ctx=BRW).decision.kind is BLOCK  # fmt: skip
+        start = service_page(ServiceId.WORD, "https://word.cloud.microsoft/")
+        assert go(start, back, NavType.OTHER).decision.kind is BLOCK
+
+    def test_only_sharepoints_own_sign_in_back_to_the_organisation(self):
+        sp = service_page(ServiceId.SHAREPOINT, "https://contoso.sharepoint.com/sites/Sales/")
+        assert go(sp, self.login("https://evil.example/cb"), NavType.OTHER).decision.kind is BLOCK
+        assert go(sp, self.login(cid=FP), NavType.OTHER).decision.kind is BLOCK  # Teams' client id
+        assert go(sp, self.login(), NavType.OTHER, ctx=NavContext(None, True, now=0.0)).decision.kind is BLOCK
+        assert go(sp, self.login(), user=True).decision.kind is not ALLOW  # a clicked link is no renewal
+        other = service_page(ServiceId.SHAREPOINT, "https://fabrikam.sharepoint.com/")  # not our organisation
+        assert go(other, self.login(), NavType.OTHER).decision.kind is BLOCK
+
+
 class TestConsent:
     def test_click_then_redirect_unknown_client(self):
         s = service_page()

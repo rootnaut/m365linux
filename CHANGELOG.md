@@ -29,6 +29,8 @@ All notable changes to M365 Linux. Download packages from
   again: the organisation lookup works with Microsoft's current sign-in, and with organisations whose
   SharePoint has its own web address.
 - Links in Teams chats to your organisation's documents open in their app instead of the browser.
+- The SharePoint and OneDrive tabs no longer stay white, and documents of your organisation in Word, Excel
+  and PowerPoint no longer stop at a blank page: SharePoint may renew its sign-in from its own page.
 - Files clicked on the Word, Excel and PowerPoint start pages open again (they opened in a new window that
   never loaded).
 - Teams no longer stalls after a day without a reload or a new sign-in.

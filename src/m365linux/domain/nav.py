@@ -135,6 +135,9 @@ def _same(a: NormalizedUrl | None, b: NormalizedUrl) -> bool:
     return a is not None and a == b
 
 
+_DOC_APPS = frozenset({ServiceId.WORD, ServiceId.EXCEL, ServiceId.POWERPOINT})
+
+
 def _own_hosts(state: NavState, ctx: NavContext) -> frozenset[str]:
     if state.service is None:
         return frozenset()
@@ -331,6 +334,14 @@ def _decide_main(
             return _result(BROWSER, st, u, url=sanitize_for_handoff(u))
         if not ctx.office_in_app:
             return _result(BLOCK, st, u)
+    # M10r — a document of the organisation shown in Word, Excel or PowerPoint moves on its own (SharePoint's sign-in
+    # posts back to the organisation, which sends the page on to the document): only between the organisation's
+    # addresses, or from Microsoft's sign-in back to them; never by a click (owner 2026-12-15).
+    org = ctx.org_hosts
+    if org is not None and ctx.office_in_app and not click and st.service in _DOC_APPS:
+        org_own = frozenset((org.site_host, org.my_host))
+        if u.host in org_own and (st.chain_host or st.committed_host) in org_own | cat.SIGNIN_HOSTS:
+            return _result(ALLOW, st, u)
     # M11 — current service host
     owner = cat.service_for_url(u, ctx.org_hosts)
     if owner is not None and owner is st.service and not subframe_click:
@@ -373,7 +384,18 @@ def _decide_signin(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navig
         # A server redirect from an allowed step on the page's own service host (e.g. a clicked
         # Teams link, or a hand-off into SharePoint, that needs a silent first-party sign-in).
         own_hop_redirect = event.nav_type is NavType.REDIRECT and st.chain_own_hop and cat.is_authorize_path(u)
-        if started or own_redirect or own_signin_start or own_hop_redirect:
+        # A page on the organisation's SharePoint (the SharePoint/OneDrive tab, or a document in Word) renewing its
+        # sign-in: SharePoint's own client id, back to the organisation's addresses only, never by a click
+        # (owner 2026-12-15: the SharePoint tab stayed white). Same rule as the download helper (ADR-0018).
+        org = ctx.org_hosts
+        org_own = frozenset((org.site_host, org.my_host)) if org is not None else frozenset()
+        org_renewal = (
+            not click
+            and st.committed_host in org_own
+            and cat.is_first_party_signin(u, ServiceId.SHAREPOINT)
+            and cat.return_targets_ok(u, org_own)
+        )
+        if started or own_redirect or own_signin_start or own_hop_redirect or org_renewal:
             return _result(ALLOW, replace(st, chain_signin_allowed=True), u)
     # A sign-in step we don't recognise stays in the app, blocked (and traced), never the browser (D-092).
     return _result(BLOCK, st, u)
