@@ -56,6 +56,10 @@ parts:
     plugin: python
     source: .
     python-requirements: [requirements.txt] # same pinned, hash-checked wheels as the other packages
+    build-environment:
+      # The gnome extension points PYTHONPATH at its SDK's Python packages, so the part's venv pip loaded the SDK's
+      # older pip and failed ("cannot import name 'cli'"). The venv must see only its own packages.
+      - PYTHONPATH: ""
     build-packages:
       - python3-venv
     stage-packages: # what the PyPI Qt WebEngine needs beyond the gnome extension
