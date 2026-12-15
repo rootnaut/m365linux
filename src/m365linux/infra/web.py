@@ -61,6 +61,7 @@ from m365linux.domain.types import (
     WindowDecisionKind,
 )
 from m365linux.domain.url import parse_url
+from m365linux.infra.notify import REMINDER_TAG
 
 log = logging.getLogger(__name__)
 trace = logging.getLogger("m365linux.trace")  # off unless started with --trace (D-089); stderr only
@@ -164,6 +165,48 @@ NOTIFY_JS = (
 )
 
 
+REMINDER_NAME = "m365linux-meeting-reminders"
+# Teams web sends nothing before a meeting, and Outlook's own desktop reminders come only by Web Push, which the
+# engine lacks [Verified 2026-12-14]. Outlook still opens its Reminders window in the page (setting "Event reminders":
+# the Reminders window; 15 minutes before by default), and Outlook is never suspended. This watcher announces that
+# window once per showing (a new meeting in it counts; its countdown ticking does not) as a notification with
+# REMINDER_TAG, which MOD-NOTIF pops up. Its own world: the page can't see or change it.
+# shortcut: finds the window by its English name ("Reminders"); other Outlook languages need their word here.
+REMINDER_JS = (
+    "// ==UserScript==\n// @name m365linux-meeting-reminders\n"
+    + _matches(ServiceId.OUTLOOK)
+    + "// @run-at document-start\n// ==/UserScript==\n"
+    + """(() => {
+  const TAG = "__TAG__";
+  const name = (el) => {
+    const ids = (el.getAttribute("aria-labelledby") || "").split(/\\s+/).filter(Boolean);
+    const by = ids.map((i) => (document.getElementById(i) || {}).textContent || "").join(" ").trim();
+    const h = el.querySelector("h1, h2, h3");
+    return (el.getAttribute("aria-label") || by || (h ? h.textContent : "")).trim();
+  };
+  const ticking = /^(in )?\\d+\\s*(min|minutes?|hours?|hrs?|h|m)\\b|^now$|overdue|ago$|^\\d{1,2}[:.]\\d{2}/i;
+  let shown = "";
+  let timer = 0;
+  const check = () => {
+    timer = 0;
+    const box = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')]
+      .find((el) => /^reminders?\\b/i.test(name(el)));
+    if (!box) { shown = ""; return; }
+    const buttons = new Set([...box.querySelectorAll("button, [role=button]")].map((b) => b.innerText.trim()));
+    const lines = box.innerText.split("\\n").map((l) => l.trim())
+      .filter((l) => l && !buttons.has(l) && !/^reminders?$/i.test(l));
+    const key = lines.filter((l) => !ticking.test(l)).join("\\n");
+    if (!lines.length || key === shown) return;
+    shown = key;
+    new Notification("Reminder", { body: lines.join(" \u00b7 ").slice(0, 400), tag: TAG });
+  };
+  new MutationObserver(() => { if (!timer) timer = setTimeout(check, 1000); })
+    .observe(document, { childList: true, subtree: true, characterData: true });
+})();
+""".replace("__TAG__", REMINDER_TAG)
+)
+
+
 class AdBlocker(QWebEngineUrlRequestInterceptor):
     """Every request (scripts, images, frames, XHR) to an ad network is dropped before it leaves the app
     (D-097; owner: "remove ads"). Runs on the GUI thread in Qt 6, so it must stay a set lookup."""
@@ -224,7 +267,7 @@ class QtEngine(QObject):
         cache_dir: str,
         staging_dir: str,
         start_time_of: Callable[[int], int | None],
-        notifier: Callable[[ServiceId, str, str], bool],
+        notifier: Callable[[ServiceId, str, str, str], bool],
         parent: QObject | None = None,
         profile_name: str = PROFILE_NAME,  # one profile per process; tests need distinct names
     ) -> None:
@@ -268,6 +311,7 @@ class QtEngine(QObject):
         for script_name, source, world in (
             (KEEP_ACTIVE_NAME, KEEP_ACTIVE_JS, W.MainWorld),  # must replace what Teams' own code reads
             (NOTIFY_NAME, NOTIFY_JS, W.ApplicationWorld),  # out of the page's reach
+            (REMINDER_NAME, REMINDER_JS, W.ApplicationWorld),
         ):
             script = QWebEngineScript()
             script.setName(script_name)
@@ -673,7 +717,7 @@ class QtEngine(QObject):
     def _present_notification(self, n: QWebEngineNotification) -> None:
         try:
             svc = cat.service_for_url(parse_url(origin_text(n.origin()) + "/"), None)
-            if svc is not None and self._notifier(svc, n.title(), n.message()):
+            if svc is not None and self._notifier(svc, n.title(), n.message(), n.tag()):
                 n.show()
         except Exception:
             log.warning("notification dropped")

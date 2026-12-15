@@ -255,7 +255,7 @@ def build(
         paths.cache,
         paths.staging,
         start_time_of=lambda pid: plat[0].start_time(pid),
-        notifier=lambda s, title, body: holder["n"].show(s, title, body) if "n" in holder else False,
+        notifier=lambda s, title, body, tag: holder["n"].show(s, title, body, tag) if "n" in holder else False,
     )
     platform = LinuxPlatform(env, QGuiApplication.platformName, engine.engine_version,
                              lambda: holder["n"].available() if "n" in holder else False,

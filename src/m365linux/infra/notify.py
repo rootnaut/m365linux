@@ -1,7 +1,8 @@
 """MOD-NOTIF — desktop notifications (FN-NOTIF-01, 02); NotifyPort (P-09).
 
-The owner's rule (2026-12-11): only Teams meetings and calls pop up on the desktop, and stay until clicked;
-everything else (chats, mail) plays a sound only. Every notification also blinks the tray and wiggles the dock.
+The owner's rule (2026-12-11): only Teams meetings and calls, and Outlook's meeting reminders (2026-12-14), pop up on
+the desktop, and stay until clicked; everything else (chats, mail) plays a sound only. Every notification also blinks
+the tray and wiggles the dock.
 Pop-ups are sent over the freedesktop D-Bus notification interface (ADR-0008) through GIO (``gio_sender``): PySide6
 can't marshal the ``uint32`` id of a hand-made ``Notify`` call [Verified 2026-11-28: "(sisssasa{sv}i) does
 not match (susssasa{sv}i)"] (D-082), and Qt's tray message is "low" urgency, which GNOME never pops up.
@@ -71,6 +72,10 @@ def canberra_player() -> Callable[[str], int] | None:
 
 
 _SOUNDS = {ServiceId.TEAMS: "message-new-instant", ServiceId.OUTLOOK: "message-new-email"}
+
+# Teams web sends nothing before a meeting [Verified 2026-12-14 in its log: only "meeting started"]. The app's watcher
+# in Outlook (``REMINDER_JS`` in infra/web.py) announces Outlook's own Reminders window with this tag.
+REMINDER_TAG = "m365linux-meeting-reminder"
 
 
 class DockIcon:
@@ -272,13 +277,14 @@ class TrayNotifier:
         self._enabled = on
 
     # called by MOD-WEB's notification presenter
-    def show(self, service: ServiceId, title: str, body: str) -> bool:
+    def show(self, service: ServiceId, title: str, body: str, tag: str = "") -> bool:
         if not self._enabled:
             return False
         self._last = service
+        reminder = service is ServiceId.OUTLOOK and tag == REMINDER_TAG
         if self._play is not None:
-            self._play(_SOUNDS.get(service, "message-new-instant"))
-        popup = service is ServiceId.TEAMS and meeting_or_call(title, body)
+            self._play("alarm-clock-elapsed" if reminder else _SOUNDS.get(service, "message-new-instant"))
+        popup = reminder or (service is ServiceId.TEAMS and meeting_or_call(title, body))
         trace.info("notification from %s: %s", service.value, "pop-up" if popup else "sound only")  # never its text
         if popup and self.available():
             title = _text(f"{cat.get_service(service).name}: {title}", MAX_TITLE)  # all come from "M365Linux"

@@ -90,6 +90,21 @@ def test_outlook_mail_plays_the_mail_sound_without_a_popup():
     assert sent == [] and played == ["message-new-email"] and shown == [ServiceId.OUTLOOK]
 
 
+def test_outlook_meeting_reminder_pops_up_with_the_alarm_sound():
+    """Teams web sends nothing before a meeting; the app's watcher in Outlook turns Outlook's own Reminders window
+    into a desktop pop-up (owner 2026-12-14: "important", 15 minutes before)."""
+    from m365linux.infra.notify import REMINDER_TAG
+
+    n, _tray, sent, played, shown = _notifier()
+    assert n.show(ServiceId.OUTLOOK, "Reminder", "Weekly sync · In 15 min", REMINDER_TAG)
+    assert sent == [("Outlook: Reminder", "Weekly sync · In 15 min")] and played == ["alarm-clock-elapsed"]
+    assert shown == [ServiceId.OUTLOOK]
+    # Only Outlook's watcher tag counts: the same tag from Teams, or a mail titled "Reminder", stays sound only.
+    n, _tray, sent, played, _shown = _notifier()
+    assert n.show(ServiceId.TEAMS, "Reminder", "x", REMINDER_TAG) and n.show(ServiceId.OUTLOOK, "Reminder", "x")
+    assert sent == [] and played == ["message-new-instant", "message-new-email"]
+
+
 def test_sound_player_survives_a_sound_the_theme_lacks():
     from m365linux.infra.notify import canberra_player
 

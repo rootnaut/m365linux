@@ -185,6 +185,50 @@ def test_teams_and_outlook_ask_for_notifications_through_the_policy(qtbot, engin
     qtbot.waitUntil(granted, timeout=5000)
 
 
+def test_outlook_reminders_window_becomes_one_notification_per_showing(qtbot, engine, server):
+    """Outlook's Reminders window (a dialog named "Reminders") is announced once with its text; a ticking
+    "In 14 min" is no new reminder; the window coming back (snooze) is. Other dialogs are not reminders."""
+    from PySide6.QtWebEngineCore import QWebEngineScript
+
+    from m365linux.infra.notify import REMINDER_TAG
+    from m365linux.infra.web import REMINDER_NAME
+
+    e, _policy, _ = engine
+    (script,) = e.profile.scripts().find(REMINDER_NAME)
+    src = script.sourceCode()
+    assert "@match https://outlook.office.com/*" in src and "teams" not in src and not script.runsOnSubFrames()
+    assert script.worldId() == QWebEngineScript.ScriptWorldId.ApplicationWorld
+    app = QWebEngineScript.ScriptWorldId.ApplicationWorld
+    page = e.qpage(_loaded(qtbot, e, server, service=ServiceId.OUTLOOK))
+    page.runJavaScript(
+        "window.sent = []; window.Notification = function (t, o) { sent.push([t, o.body, o.tag]); };", app
+    )
+    page.runJavaScript(src, app)
+    show = """document.body.insertAdjacentHTML("beforeend", '<div id="r" role="dialog" aria-labelledby="h">'
+      + '<h2 id="h">Reminders</h2><div>Weekly sync</div><div>In 15 min</div><button>Dismiss</button></div>')"""
+    page.runJavaScript(show + ';document.body.insertAdjacentHTML("beforeend", \'<div role="dialog" '
+                      'aria-label="Settings">Event reminders</div>\')', 0)  # fmt: skip
+    got: list[object] = []
+
+    def sent(n: int):
+        def check() -> None:
+            page.runJavaScript("JSON.stringify(sent)", app, got.append)
+            assert got and got[-1] and len(__import__("json").loads(got[-1])) == n
+
+        return check
+
+    one = ["Reminder", "Weekly sync · In 15 min", REMINDER_TAG]
+    qtbot.waitUntil(sent(1), timeout=5000)
+    assert __import__("json").loads(got[-1]) == [one]
+    page.runJavaScript('document.querySelector("#r div:nth-of-type(2)").textContent = "In 14 min"', 0)
+    qtbot.wait(1500)
+    qtbot.waitUntil(sent(1), timeout=5000)
+    page.runJavaScript('document.getElementById("r").remove()', 0)
+    qtbot.wait(1500)
+    page.runJavaScript(show, 0)
+    qtbot.waitUntil(sent(2), timeout=5000)
+
+
 def test_service_page_title_reaches_on_title_and_clears_on_close(qtbot, engine, server):
     """The dock badge reads Teams' unread count from the page title; a closed page must clear it."""
     e, _, events = engine
@@ -498,7 +542,7 @@ def test_notifications_only_for_catalogue_services(engine):
 
     e, *_ = engine
     shown = []
-    e._notifier = lambda s, t, b: shown.append((s, t, b)) or True
+    e._notifier = lambda s, t, b, _tag: shown.append((s, t, b)) or True
     teams = Fake(origin=QUrl("https://teams.microsoft.com"), title="Anna", message="hi")
     evil = Fake(origin=QUrl("https://evil.example"), title="x", message="y")
     e._present_notification(teams)
