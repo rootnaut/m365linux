@@ -54,6 +54,18 @@ def test_snap_paths_kept_only_inside_the_snap(tmp_path):
     assert guard.filter_environment(env)[0] == {}
 
 
+def test_snapd_host_driver_folders_are_kept_in_a_snap(tmp_path):
+    """The snap launcher puts snapd's host graphics-driver folders first; dropping the whole path left the engine's
+    helper process without libGL.so.1 (crash at start, 2026-12-15). Only snapd's own root-owned folders count."""
+    snap = tmp_path / "snap"
+    (snap / "lib").mkdir(parents=True)
+    root = os.path.realpath(snap)
+    path = f"/var/lib/snapd/lib/gl:/var/lib/snapd/lib/gl32:{snap}/lib"
+    assert guard.filter_environment({"LD_LIBRARY_PATH": path}, root)[0] == {"LD_LIBRARY_PATH": path}
+    for bad in ("/var/lib/snapd/lib/gl/../../../../tmp", "/var/lib/snapd/lib", "/var/lib/snapd/lib/gl2"):
+        assert guard.filter_environment({"LD_LIBRARY_PATH": f"{bad}:{snap}/lib"}, root)[0] == {}
+
+
 def test_qpa_allowed_values():
     assert guard.filter_environment({"QT_QPA_PLATFORM": "wayland"})[0] == {"QT_QPA_PLATFORM": "wayland"}
 

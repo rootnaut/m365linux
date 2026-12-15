@@ -118,11 +118,21 @@ def snap_root(env: Mapping[str, str], code_path: str = __file__) -> str | None:
     return real if real != "/" and os.path.realpath(code_path).startswith(real + "/") else None
 
 
+# snapd's own host graphics-driver folders (NVIDIA), which the snap launcher puts first in the library path: owned by
+# root and read-only to the snap. Exact folders only.
+SNAPD_HOST_LIBS = frozenset({"/var/lib/snapd/lib/gl", "/var/lib/snapd/lib/gl32", "/var/lib/snapd/lib/vulkan"})
+
+
 def _inside_snap(value: str, root: str) -> str | None:
-    """A path list whose every entry lies in the read-only snap: kept with empty entries dropped
-    (an empty LD_LIBRARY_PATH entry means "the current folder"). Anything else: None."""
+    """A path list whose every entry lies in the read-only snap (or is one of snapd's host driver folders): kept
+    with empty entries dropped (an empty LD_LIBRARY_PATH entry means "the current folder"). Anything else: None."""
     parts = [p for p in value.split(":") if p]
-    ok = parts and all(os.path.realpath(p) == root or os.path.realpath(p).startswith(root + "/") for p in parts)
+
+    def safe(p: str) -> bool:
+        real = os.path.realpath(p)
+        return real == root or real.startswith(root + "/") or real in SNAPD_HOST_LIBS
+
+    ok = parts and all(safe(p) for p in parts)
     return ":".join(parts) if ok else None
 
 

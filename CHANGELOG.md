@@ -36,6 +36,7 @@ All notable changes to M365 Linux. Download packages from
 - Teams no longer stalls after a day without a reload or a new sign-in.
 - Teams desktop notifications are no longer silently dropped.
 - No white band while the window is resized in dark mode.
+- The snap starts on every machine: its graphics libraries are no longer dropped at start.
 
 ## 1.0.7
 
