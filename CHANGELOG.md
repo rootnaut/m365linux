@@ -16,6 +16,11 @@ All notable changes to M365 Linux. Download packages from
 - Right-click a link and choose Download to save the file without opening it: files on your organisation's
   SharePoint and OneDrive download directly (the app signs in to SharePoint in the background), folders open
   in the OneDrive or SharePoint tab, where SharePoint's Download makes a .zip.
+- Outlook's meeting reminders pop up on the desktop (15 minutes before, Outlook's default) with an alarm
+  sound and stay until clicked; a click shows Outlook, where Join, Snooze and Dismiss are. Teams on the web
+  sends no reminder before a meeting. Needs Outlook's "Event reminders" set to the Reminders window
+  (English Outlook for now).
+- Back button and Alt+Left for the shown app, e.g. from a document back to Word's start page.
 - Reload button and F5 for the shown app.
 - Option to keep the Teams status Available while the app is open.
 
@@ -24,6 +29,8 @@ All notable changes to M365 Linux. Download packages from
   again: the organisation lookup works with Microsoft's current sign-in, and with organisations whose
   SharePoint has its own web address.
 - Links in Teams chats to your organisation's documents open in their app instead of the browser.
+- Files clicked on the Word, Excel and PowerPoint start pages open again (they opened in a new window that
+  never loaded).
 - Teams no longer stalls after a day without a reload or a new sign-in.
 - Teams desktop notifications are no longer silently dropped.
 - No white band while the window is resized in dark mode.

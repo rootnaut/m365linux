@@ -3,9 +3,10 @@
 Frameless main window: the top tab bar (fixed, or auto-hide: hover the top edge or press F10) is the top of the
 window and carries its own minimise/maximise/close controls; its empty space moves the window and a thin edge
 resizes it, both through the window manager. Fluent-style flat theme from ``theme.py``, own icons.
-No address bar, no back/forward: the window only shows pages the core created.
+No address bar or forward; a Back button steps the shown app back. The window only shows pages the core created.
 Popups stay hidden until MOD-POLC says a sign-in page committed and show their host in the title.
-Keyboard: Ctrl+1…7 switch apps, F5 reload, Ctrl+, settings, Ctrl+Q quit. Every control has an accessible name.
+Keyboard: Ctrl+1…7 switch apps, Alt+Left back, F5 reload, Ctrl+, settings, Ctrl+Q quit.
+Every control has an accessible name.
 """
 
 from __future__ import annotations
@@ -368,16 +369,18 @@ class MainWindow(QMainWindow):
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._buttons: list[tuple[ServiceId, QToolButton]] = []
+        self._back_btn = _icon_button("back", "Go back in the current app", "Back (Alt+Left)")
         self._reload_btn = _icon_button("reload", "Reload the current app", "Reload (F5)")
         self._perms = _icon_button("shield", "Manage remembered permissions", "Permissions")
         self._settings_btn = _icon_button("sliders", "Open settings", "Settings (Ctrl+,)")
         self._signout = _icon_button("logout", "Sign out and delete local data", "Sign out")
         self._reload_btn.clicked.connect(self._reload)
+        self._back_btn.clicked.connect(self._back)
         self._perms.clicked.connect(self.open_permissions)
         self._settings_btn.clicked.connect(self.open_settings)
         self._signout.clicked.connect(self._cmd.sign_out)
         self._signout.setEnabled(False)
-        for b in (self._reload_btn, self._perms, self._settings_btn, self._signout):
+        for b in (self._back_btn, self._reload_btn, self._perms, self._settings_btn, self._signout):
             self.topbar.lay.addWidget(b)
         self._min = _icon_button("minimize", "Minimise window", "Minimise")
         self._max = _icon_button("maximize", "Maximise window", "Maximise")
@@ -430,6 +433,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
         # F5 only: Ctrl+R is Reply in Outlook, align right in Word and fill right in Excel.
         QShortcut(QKeySequence("F5"), self, self._reload)
+        QShortcut(QKeySequence("Alt+Left"), self, self._back)
         for i in range(1, 8):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, lambda i=i: self._select_nth(i - 1))
         # F10, not Alt: catching a bare Alt needs an app-wide Python event filter, which crashes
@@ -504,7 +508,8 @@ class MainWindow(QMainWindow):
         plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
         self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
         self._welcome_logo.setStyleSheet(plate % (28, 12))  # Qt ignores a radius over half the size
-        for b in (self._reload_btn, self._perms, self._settings_btn, self._signout, self._min, self._max, self._close):
+        for b in (self._back_btn, self._reload_btn, self._perms, self._settings_btn, self._signout, self._min,
+                  self._max, self._close):
             b.setIcon(icons.icon(str(b.property("icon_name")), t.bar_text))
         self._offline_icon.setPixmap(icons.icon("offline", t.muted, size=48).pixmap(48, 48))
         for popup in self._popups.values():
@@ -706,6 +711,14 @@ class MainWindow(QMainWindow):
     def _retry_offline(self) -> None:
         if self._offline_service is not None:
             self._cmd.retry(self._offline_service)
+
+    def _back(self) -> None:
+        """One step back in the shown app, as a browser's Back would: from a document opened in Word back to Word's
+        start page (owner 2026-12-15). The step is an ordinary navigation, so MOD-POLC still decides it."""
+        current = self.stack.currentWidget()
+        for _, view in self._views.values():
+            if view is current:
+                view.back()
 
     def _reload(self) -> None:
         """Start the shown app again, as a browser's F5 would. Teams asks for this when it loses its connection

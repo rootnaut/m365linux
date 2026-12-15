@@ -655,6 +655,26 @@ class TestWindowPopupsAndViews:
         w.detach_page(1)
         page.deleteLater()
 
+    def test_back_button_and_alt_left_step_the_shown_app_back(self, qtbot, monkeypatch):
+        """A document opened in Word had no way back to Word's start page (owner 2026-12-15)."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+        from PySide6.QtWebEngineCore import QWebEnginePage
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+
+        page = QWebEnginePage()
+        w, _cmd, _ = self.make(qtbot, {1: page}.get)
+        backs: list[object] = []
+        monkeypatch.setattr(QWebEngineView, "back", lambda v: backs.append(v))  # noqa: PLW0108  (needs the view)
+        alt_left = next(s for s in w.findChildren(QShortcut) if s.key() == QKeySequence("Alt+Left"))
+        alt_left.activated.emit()  # welcome screen: nothing to go back in
+        assert backs == [] and w._back_btn.accessibleName()
+        w.show_service(ServiceId.WORD, 1)
+        w._back_btn.click()
+        alt_left.activated.emit()
+        assert backs == [w.stack.currentWidget()] * 2
+        w.detach_page(1)
+        page.deleteLater()
+
     def test_window_commands(self, qtbot, monkeypatch):
         from PySide6.QtWidgets import QApplication
 
