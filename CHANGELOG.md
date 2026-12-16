@@ -24,6 +24,13 @@ All notable changes to M365 Linux. Download packages from
 - Reload button and F5 for the shown app.
 - Option to keep the Teams status Available while the app is open.
 
+### Changed
+- The snap runs the browser engine without its own sandbox, because the Snap Store allows that sandbox only
+  for highly trusted publishers. The app checks the snap's confinement at every start instead and refuses to
+  run without it. Every other package keeps the sandbox (see SECURITY.md).
+- In the snap, camera, microphone and security keys start switched off. The app shows the command that
+  switches each one on, and `m365linux --check` lists them.
+
 ### Fixed
 - Word, Excel and PowerPoint files of your organisation open in the app's Word, Excel and PowerPoint tabs
   again: the organisation lookup works with Microsoft's current sign-in, and with organisations whose

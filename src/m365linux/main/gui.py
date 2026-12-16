@@ -41,7 +41,7 @@ from m365linux.infra.audit import JsonlAudit
 from m365linux.infra.ext import DesktopBrowser
 from m365linux.infra.net import HttpsClient
 from m365linux.infra.notify import DockIcon, LauncherBadge, TrayNotifier, canberra_player, gio_sender
-from m365linux.infra.platform import LinuxPlatform
+from m365linux.infra.platform import LinuxPlatform, snap_confined
 from m365linux.infra.stores import CrashStore, IniStore, LocalFiles
 from m365linux.infra.web import QtEngine
 from m365linux.ui import icons, theme
@@ -284,7 +284,7 @@ def build(
     )
     holder["n"] = notifier
     dialogs = Dialogs(window)
-    authui = AuthUi(window)
+    authui = AuthUi(window, keys_off=lambda: bool(platform.snap_off(("u2f-devices",))))
 
     policy = PolicyCoordinator(engine, window, dialogs, audit, browser, clock)
     policy_ref.append(policy)
@@ -374,7 +374,9 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
         raise RuntimeError("boot returned no paths")
     # MOD-BOOT removed any user value. GPU rasterization: Excel and Word draw on canvases, and CPU raster
     # made typing and scrolling lag. Chromium's driver blocklist still applies (bad drivers stay on CPU).
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--enable-gpu-rasterization"
+    # The Snap Store grants no engine sandbox: in the snap, snapd's confinement is the boundary (ADR-0019).
+    no_sandbox = " --no-sandbox" if snap_confined() else ""
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--enable-gpu-rasterization" + no_sandbox
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([sys.argv[0] if sys.argv else "m365linux"])  # user arguments never reach Qt
     app.setApplicationName("m365linux")

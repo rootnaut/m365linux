@@ -54,6 +54,7 @@ class PlatformCaps:
     display: str  # "x11" | "wayland" | "other"
     screenshare: bool
     screenshare_reason: str | None = None
+    snap_off: tuple[str, ...] = ()  # the snap's camera/microphone plugs that are not connected (ADR-0019)
 
 
 @dataclass(frozen=True)

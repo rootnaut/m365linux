@@ -235,7 +235,7 @@ flowchart TB
 12. Validate Service Catalogue; load/validate stores.
 13. Create the hardened profile (push off, local spellcheck, permission persistence off, honest UA, no DevTools, clipboard script access off, custom error handling).
 14. Detect X11/Wayland and screen-share capability.
-15. **Sandbox gate:** load a blank internal page; MOD-PLAT verifies its renderer is sandboxed; failure or timeout → message + quit (FR-PLAT-07).
+15. **Sandbox gate:** load a blank internal page; MOD-PLAT verifies its renderer is sandboxed; failure or timeout → message + quit (FR-PLAT-07). In the snap: snapd's confinement instead of the engine sandbox (ADR-0019).
 16. Write start-up audit events (removed env names, checks).
 17. Show UI; first start → update question; previous crash → offer report.
 18. Load Teams and Outlook (if signed in) or show welcome.

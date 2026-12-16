@@ -145,6 +145,8 @@ def filter_environment(env: Mapping[str, str], snap: str | None = None) -> tuple
     removed: list[str] = []
     for name, value in env.items():
         allowed = name in ENV_ALLOW_EXACT or name.startswith(ENV_ALLOW_PREFIX)
+        # snapctl tells snapd which snap asks with it; 'snapctl is-connected' fails without it (ADR-0019).
+        allowed = allowed or (snap is not None and name == "SNAP_COOKIE")
         if not allowed and snap is not None and _ENV_NAME.match(name) and "\x00" not in value:
             inside = _inside_snap(value, snap)
             if inside is not None:

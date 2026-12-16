@@ -54,6 +54,13 @@ def test_snap_paths_kept_only_inside_the_snap(tmp_path):
     assert guard.filter_environment(env)[0] == {}
 
 
+def test_snap_cookie_kept_only_in_a_snap(tmp_path):
+    """snapctl names the asking snap with SNAP_COOKIE: without it, 'is-connected' fails [Verified 2026-12-16]."""
+    env = {"SNAP_COOKIE": "dGhlIGNvb2tpZQ", "HOME": "/h"}
+    assert guard.filter_environment(env, str(tmp_path))[0]["SNAP_COOKIE"] == "dGhlIGNvb2tpZQ"
+    assert "SNAP_COOKIE" in guard.filter_environment(env)[1]
+
+
 def test_snapd_host_driver_folders_are_kept_in_a_snap(tmp_path):
     """The snap launcher puts snapd's host graphics-driver folders first; dropping the whole path left the engine's
     helper process without libGL.so.1 (crash at start, 2026-12-15). Only snapd's own root-owned folders count."""

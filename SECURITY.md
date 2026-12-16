@@ -9,9 +9,20 @@ and so that nothing about you leaves your computer except your normal Microsoft 
 - The pages run in Qt WebEngine (Chromium) with its **renderer sandbox switched on**: every page runs in a
   separate process, isolated with Linux namespaces and a seccomp system-call filter.
 - The app **checks at every start that the sandbox works** and refuses to run without it. There is no
-  "no sandbox" fallback.
-- On Ubuntu 23.10 and newer the `.deb` installs an AppArmor profile so the sandbox can start; the snap
-  gets the same through its confinement.
+  "no sandbox" fallback, with one exception: the snap (below).
+- On Ubuntu 23.10 and newer the `.deb` installs an AppArmor profile so the sandbox can start.
+
+### The snap: confined, but without the engine sandbox
+- The Snap Store keeps the engine's sandbox for highly trusted publishers, so in the snap the pages run
+  without it ([ADR-0019](docs/decisions/ADR-0019-snap-without-engine-sandbox.md)). The snap's own
+  confinement (AppArmor, seccomp, device rules) is the boundary instead: the app checks at every start that it
+  is in force and refuses to run otherwise.
+- What this means: a page that broke the browser engine would get what the snap itself may use: your
+  Microsoft 365 session in the app, your home folder and removable media, the network, and your X11 display
+  (where any app can watch other windows).
+- For the full sandbox, use the deb, rpm or Arch package.
+- In the snap, camera, microphone and security keys start switched off; the app shows the command that
+  switches each one on.
 
 ### Only Microsoft 365 loads inside
 - A gatekeeper written in plain Python checks **every navigation, popup, permission request and

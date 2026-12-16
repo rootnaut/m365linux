@@ -13,7 +13,7 @@ from m365linux.app.services import (
     UpdateService,
 )
 from m365linux.app.startup import GATE_TIMEOUT_S, StartupCoordinator
-from m365linux.app.types import GateState, StartupInput
+from m365linux.app.types import GateState, PlatformCaps, StartupInput
 from m365linux.app.workspace import TICK_S, WorkspaceCoordinator
 from m365linux.domain import catalogue as cat
 from m365linux.domain.paths import app_paths
@@ -168,6 +168,20 @@ class TestStartup:
         w = World()
         w.boot(signout_server_failed=True)
         assert w.view.messages and w.view.messages[0].title
+
+    def test_snap_camera_and_microphone_that_are_off_are_named_after_the_gate(self):
+        # Chromium never asks for a camera it cannot see, so a request-time hint would never show (ADR-0019).
+        w = World()
+        w.platform.caps = PlatformCaps("x11", screenshare=True, snap_off=("camera", "audio-record"))
+        w.boot()
+        m = w.view.messages[-1]
+        assert "camera and microphone" in m.what
+        assert "sudo snap connect m365linux:camera && sudo snap connect m365linux:audio-record" in m.action
+
+    def test_no_snap_message_when_nothing_is_off(self):
+        w = World()
+        w.boot()
+        assert w.view.messages == []
 
 
 # ---------------------------------------------------------------- workspace (FN-WSC)

@@ -59,7 +59,8 @@ Each layer may only use the layers **below** it. This is checked automatically o
    coordinators, and connects them.
 3. **Sandbox check** (`app/startup.py`) — the app opens a blank page and checks that the web engine's sandbox
    is really active (the page runs in separate Linux namespaces with a system-call filter). **If not, the app
-   refuses to start.**
+   refuses to start.** In the snap, the store allows no engine sandbox, so the app checks the snap's own
+   confinement instead (ADR-0019).
 4. **Welcome or your apps** — first time: the welcome screen. Signed in before: Teams opens.
 
 Each app tab loads only when you first click it, and all tabs share one sign-in (one browser profile).
@@ -121,7 +122,7 @@ real Qt parts can be replaced or fixed without touching the rules.
 ## 7. Security in layers
 
 1. **Engine sandbox** — every web page runs in separate processes with no view of your files, network setup
-   or other programs (verified at every start).
+   or other programs (verified at every start). The snap has the snap's confinement instead (ADR-0019).
 2. **Address allow-list** — only Microsoft 365 and sign-in pages load inside (§4).
 3. **No bridge** — pages cannot run programs or read files. Downloads need your confirmation in a save
    dialog; camera, microphone and screen sharing ask you first; screen sharing never gets remembered.

@@ -9,8 +9,13 @@ description: |
 
   Built with security and privacy in mind: only Microsoft 365 services load inside the application,
   every navigation, permission and download is checked before it is allowed, advertising and
-  telemetry are blocked, and the browser engine runs in a verified sandbox. Links to other websites
-  open in your default browser.
+  telemetry are blocked, and the browser engine runs inside the snap's confinement, checked at every
+  start. Links to other websites open in your default browser.
+
+  Camera, microphone and security keys start switched off. To use them, run:
+  sudo snap connect m365linux:camera
+  sudo snap connect m365linux:audio-record
+  sudo snap connect m365linux:u2f-devices
 
   Features include desktop notifications, a system tray icon, Teams meeting links, security keys
   (FIDO2) and light and dark themes.
@@ -34,22 +39,20 @@ apps:
     common-id: m365linux
     extensions: [gnome] # GTK/portal integration, fonts, Mesa (GPU) and the desktop launcher
     plugs:
-      - browser-sandbox # Chromium's renderer sandbox (namespaces + seccomp), verified at start
+      # No allow-sandbox: the store keeps the engine's own sandbox for highly trusted publishers, so the app
+      # runs the engine with --no-sandbox in the snap and checks the snap's confinement instead (ADR-0019).
+      - browser-support
       - network
       - audio-playback # calls, ringing
+      # Not connected by the store: the app names the command when they are off (ADR-0019).
       - audio-record # microphone (Teams only, asked first)
       - camera # Teams only, asked first
       - home # save downloads in ~/Downloads
       - removable-media
-      - u2f-devices # security keys (FIDO2)
+      - u2f-devices # security keys (FIDO2); not connected by the store either
       - screen-inhibit-control # keep the screen on during calls
       - unity7 # tray icon (StatusNotifierItem)
       - x11 # screen sharing works on X11 only (ADR-0015)
-
-plugs:
-  browser-sandbox:
-    interface: browser-support
-    allow-sandbox: true
 
 parts:
   m365linux:

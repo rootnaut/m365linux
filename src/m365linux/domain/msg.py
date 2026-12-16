@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import string
+from collections.abc import Sequence
 
 from m365linux.domain.types import MessageKey, UnknownMessage, UserMessage
 from m365linux.domain.url import strip_controls
@@ -192,7 +193,26 @@ _T: dict[MessageKey, tuple[str, str, str, str, str | None]] = {
         "Restart the app to fix it.",
         None,
     ),
+    MessageKey.SNAP_ACCESS_OFF: (
+        "Turned off in the snap",
+        "The app cannot use your $devices.",
+        "The Snap Store version starts with this access switched off.",
+        "To switch it on, run $command in a terminal, then restart the app.",
+        "snap",
+    ),
 }
+
+# The snap's plugs the store does not connect by itself (ADR-0019), by the name people know them by.
+SNAP_ACCESS = {"camera": "camera", "audio-record": "microphone", "u2f-devices": "security keys"}
+
+
+def snap_command(plugs: Sequence[str]) -> str:
+    return " && ".join(f"sudo snap connect m365linux:{p}" for p in plugs)
+
+
+def snap_access_message(plugs: Sequence[str]) -> UserMessage:
+    return message(MessageKey.SNAP_ACCESS_OFF, devices=" and ".join(SNAP_ACCESS[p] for p in plugs),
+                   command=snap_command(plugs))  # fmt: skip
 
 
 def message(key: MessageKey, **params: str) -> UserMessage:

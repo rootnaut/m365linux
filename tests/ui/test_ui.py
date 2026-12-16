@@ -6,6 +6,7 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from m365linux.app.types import SidebarItem, SidebarModel
@@ -196,6 +197,11 @@ class TestWindow:
         w.bar._action.click()
         w.bar._action.click()
         assert ran == [1]
+
+    def test_message_bar_text_can_be_copied(self, qtbot):
+        # The snap message carries a command to run in a terminal (ADR-0019).
+        w, _ = self.make(qtbot)
+        assert w.bar._text.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse
 
     def test_unknown_page_shows_nothing(self, qtbot):
         w, _ = self.make(qtbot)
@@ -581,6 +587,17 @@ class TestSecurityKeyDialog:
         qtbot.addWidget(parent)
         AuthUi(parent).handle(1, FakeAuthRequest(St.SelectAccount))
         assert parent.findChildren(SecurityKeyDialog)
+
+    def test_snap_without_security_key_access_says_how_to_turn_it_on(self, qtbot):
+        from m365linux.ui.authui import AuthUi, SecurityKeyDialog, St
+
+        parent = QWidget()
+        qtbot.addWidget(parent)
+        AuthUi(parent, keys_off=lambda: True).handle(1, FakeAuthRequest(St.NotStarted))
+        AuthUi(parent).handle(2, FakeAuthRequest(St.NotStarted))
+        hinted, plain = (d._text.text() for d in parent.findChildren(SecurityKeyDialog))
+        assert hinted.startswith("Insert your security key.") and "sudo snap connect m365linux:u2f-devices" in hinted
+        assert plain == "Insert your security key."
 
 
 class TestWindowPopupsAndViews:

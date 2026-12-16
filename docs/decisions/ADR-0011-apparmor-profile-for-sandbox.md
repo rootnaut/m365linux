@@ -24,7 +24,7 @@ The app refuses to run without the engine sandbox (FR-PLAT-07). With bundled PyS
 - Security implications: Unacceptable.
 
 ## Decision
-Native packages ship an AppArmor profile for the app's engine processes. Flatpak behaviour is checked in SPIKE-001 and decided with packaging (D-033).
+Native packages ship an AppArmor profile for the app's engine processes. Flatpak behaviour is checked in SPIKE-001 and decided with packaging (D-033). The snap is the one exception to Option C's verdict: see ADR-0019.
 
 ## Rationale
 Only option that keeps the sandbox on without weakening the system [Known].

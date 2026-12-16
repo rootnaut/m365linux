@@ -122,6 +122,7 @@ class MessageBar(QFrame):
         lay.setContentsMargins(16, 8, 12, 8)
         self._title = label(bold=True, wrap=False)
         self._text = label()
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # commands to copy
         self._action = QPushButton()
         close = QPushButton("Dismiss")
         close.setAccessibleName("Dismiss message")

@@ -159,7 +159,8 @@ class TestAudit:
 class TestMessages:
     def test_every_key_renders(self):
         params = {"service": "Teams", "remaining": "2", "name": "a.pdf", "host": "x.com", "site": "contoso",
-                  "version": "1.0", "check": "sandbox", "what": "settings"}  # fmt: skip
+                  "version": "1.0", "check": "sandbox", "what": "settings", "devices": "camera",
+                  "command": "sudo snap connect m365linux:camera"}  # fmt: skip
         for k in MessageKey:
             m = msg.message(k, **params)
             assert m.what and m.why and m.action

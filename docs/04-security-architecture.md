@@ -32,6 +32,9 @@
 
 ## 4. Isolation
 - Renderers are sandboxed. There is **no JavaScript↔Python bridge** (no QWebChannel).
+- **Snap exception (ADR-0019):** the Snap Store allows no engine sandbox, so in the snap renderers run with
+  `--no-sandbox` inside snapd's confinement. The start gate checks that confinement instead: the code runs from
+  `/snap/m365linux/`, AppArmor denies reading the app's own label, and the renderer has a seccomp filter.
 - Subframes cannot navigate the top frame and get no permissions (D-045 B3).
 - Hidden or utility pages get no new permissions and no dialogs (D-067, D-068 B4).
 

@@ -9,6 +9,7 @@ right after it is handed to the engine; it is never logged (FR-F5-03). Any error
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWebEngineCore import QWebEngineWebAuthUxRequest
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from m365linux.domain.msg import message
+from m365linux.domain.msg import message, snap_access_message
 from m365linux.domain.types import MessageKey, UserMessage
 
 log = logging.getLogger(__name__)
@@ -54,9 +55,11 @@ def failure_message(reason: QWebEngineWebAuthUxRequest.RequestFailureReason) -> 
 
 
 class SecurityKeyDialog(QDialog):
-    def __init__(self, req: QWebEngineWebAuthUxRequest, parent: QWidget | None) -> None:
+    def __init__(self, req: QWebEngineWebAuthUxRequest, parent: QWidget | None, hint: UserMessage | None = None
+                 ) -> None:  # fmt: skip
         super().__init__(parent)
         self._req = req
+        self._hint = f"\n\n{hint.what} {hint.why} {hint.action}" if hint else ""
         self._finished = False
         self._new_pin = False  # setting/changing a PIN needs it twice
         self.setWindowTitle(f"Security key — {req.relyingPartyId()}")
@@ -65,6 +68,7 @@ class SecurityKeyDialog(QDialog):
         self._text = QLabel()
         self._text.setTextFormat(Qt.TextFormat.PlainText)
         self._text.setWordWrap(True)
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # the hint's command
         self._accounts = QListWidget()
         self._pin = QLineEdit()
         self._pin2 = QLineEdit()
@@ -116,7 +120,7 @@ class SecurityKeyDialog(QDialog):
                 self._finished = True
                 self.accept()
             else:
-                self._text.setText("Insert your security key.")
+                self._text.setText("Insert your security key." + self._hint)
                 self._show()
         except Exception:
             log.exception("security key dialog error")
@@ -173,10 +177,12 @@ class SecurityKeyDialog(QDialog):
 
 
 class AuthUi:
-    def __init__(self, parent: QWidget) -> None:
+    def __init__(self, parent: QWidget, keys_off: Callable[[], bool] = lambda: False) -> None:
         self._parent = parent
+        self._keys_off = keys_off  # the snap's u2f-devices plug is not connected (ADR-0019)
 
     def handle(self, page: int, req: QWebEngineWebAuthUxRequest) -> None:
-        d = SecurityKeyDialog(req, self._parent)
+        hint = snap_access_message(("u2f-devices",)) if self._keys_off() else None
+        d = SecurityKeyDialog(req, self._parent, hint)
         d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         d.open()

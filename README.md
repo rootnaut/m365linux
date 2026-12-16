@@ -18,7 +18,8 @@ accounts, and everything outside Microsoft 365 goes to your own browser or is bl
   gatekeeper; anything else opens in your browser or is blocked.
 - **Sign-in stays in the app.** Work/school and personal accounts, MFA (Authenticator, codes, security keys /
   FIDO2) and organisation sign-in pages all work in the window.
-- **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start.
+- **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start. The snap
+  is the exception: there the snap's confinement takes its place ([SECURITY.md](SECURITY.md)).
 - **Fits the desktop.** Tray icon, notifications, Teams meeting links (`msteams:`) and light/dark theme.
 
 ## Installation
@@ -50,6 +51,11 @@ Download the package for your distribution from
 > [!IMPORTANT]
 > On Ubuntu 23.10 and newer, use the deb or the snap: the AppImage and the archive cannot start the browser engine's sandbox
 > there, and the app does not run without it.
+
+> [!NOTE]
+> The snap starts with camera, microphone and security keys switched off. Switch them on with
+> `sudo snap connect m365linux:camera`, `sudo snap connect m365linux:audio-record` and
+> `sudo snap connect m365linux:u2f-devices`.
 
 > [!TIP]
 > Check your download against `SHA256SUMS` from the same release: `sha256sum -c --ignore-missing SHA256SUMS-<version>`.

@@ -177,6 +177,7 @@ class MessageKey(Enum):
     SAVE_FAILED = auto()
     SIGNOUT_RESTART_FAILED = auto()
     SCALE_CHANGED = auto()
+    SNAP_ACCESS_OFF = auto()
 
 
 # ---------------------------------------------------------------- 0.3 errors
