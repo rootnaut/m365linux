@@ -121,6 +121,7 @@ class TestSignIn:
         assert s.signin_session
         for url, typ in [("https://login.microsoftonline.com/common/login", NavType.FORM),
                          ("https://login.microsoftonline.com/common/SAS/ProcessAuth", NavType.FORM),
+                         ("https://login.microsoft.com/common/bridge/fido", NavType.FORM),  # passkey step
                          ("https://login.microsoftonline.com/common/kmsi", NavType.FORM),
                          ("https://login.microsoftonline.com/kmsi", NavType.FORM)]:  # "Stay signed in?" posts to the root
             r = go(s, url, typ, user=True)

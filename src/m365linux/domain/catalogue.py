@@ -106,6 +106,7 @@ _SIGNIN = SignInConfig(
     paths=(  # /kmsi/$: the "Stay signed in?" form posts to the root, without a tenant
         "/*/oauth2/authorize", "/*/oauth2/v2.0/authorize", "/*/oauth2/logout", "/*/oauth2/v2.0/logout",
         "/*/login", "/*/saml2", "/*/wsfed", "/*/reprocess", "/*/sas", "/*/kmsi", "/kmsi/$", "/*/fido",
+        "/*/bridge/fido",  # passkey / security-key step on login.microsoft.com [Verified trace 2026-12-17]
         "/*/federation", "/*/resume", "/savedusers/$", "/appverify/$", "/forgetuser/$", "/*/uxlogout",
         "/oauth20_authorize.srf/$", "/ppsecure/post.srf/$", "/login.srf/$",  # personal accounts (D-092), R2
         "/Me.htm/$", "/Me.srf/$",  # account probe frame used by both account kinds (D-075)
