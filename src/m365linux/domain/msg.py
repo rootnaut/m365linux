@@ -193,11 +193,11 @@ _T: dict[MessageKey, tuple[str, str, str, str, str | None]] = {
         "Restart the app to fix it.",
         None,
     ),
-    MessageKey.SNAP_ACCESS_OFF: (
-        "Turned off in the snap",
-        "The app cannot use your $devices.",
-        "The Snap Store version starts with this access switched off.",
-        "To switch it on, run $command in a terminal, then restart the app.",
+    MessageKey.SNAP_ACCESS_OFF: (  # short on purpose; the terminal command is in --check and the README
+        "Allow access to your $devices",
+        "Access is turned off.",
+        "Snap apps need your permission first.",
+        "Turn it on in Settings › Apps › M365 Linux, then restart the app.",
         "snap",
     ),
 }
@@ -211,8 +211,7 @@ def snap_command(plugs: Sequence[str]) -> str:
 
 
 def snap_access_message(plugs: Sequence[str]) -> UserMessage:
-    return message(MessageKey.SNAP_ACCESS_OFF, devices=" and ".join(SNAP_ACCESS[p] for p in plugs),
-                   command=snap_command(plugs))  # fmt: skip
+    return message(MessageKey.SNAP_ACCESS_OFF, devices=" and ".join(SNAP_ACCESS[p] for p in plugs))
 
 
 def message(key: MessageKey, **params: str) -> UserMessage:

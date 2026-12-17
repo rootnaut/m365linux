@@ -596,7 +596,8 @@ class TestSecurityKeyDialog:
         AuthUi(parent, keys_off=lambda: True).handle(1, FakeAuthRequest(St.NotStarted))
         AuthUi(parent).handle(2, FakeAuthRequest(St.NotStarted))
         hinted, plain = (d._text.text() for d in parent.findChildren(SecurityKeyDialog))
-        assert hinted.startswith("Insert your security key.") and "sudo snap connect m365linux:u2f-devices" in hinted
+        assert hinted.startswith("Allow access to your security keys\n") and "Insert" not in hinted
+        assert "Settings › Apps › M365 Linux" in hinted
         assert plain == "Insert your security key."
 
 

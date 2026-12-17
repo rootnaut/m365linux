@@ -209,7 +209,8 @@ class LinuxPlatform:
             if state is None:
                 detail = "unknown: snapd did not answer"
             else:
-                detail = "switched on" if state else f"switched off: run {snap_command((plug,))}"
+                fix = f"turn it on in Settings › Apps › M365 Linux, or run {snap_command((plug,))}"
+                detail = "on" if state else f"off: {fix}"
             out.append(CheckResult(f"snap: {name}", state is True, detail, "snap"))
         return tuple(out)
 

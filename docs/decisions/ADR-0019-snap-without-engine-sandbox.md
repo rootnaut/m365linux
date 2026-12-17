@@ -19,6 +19,14 @@ Facts from a strict snap on snapd 2.78 [Verified 2026-12-16]:
   snap" without it). It exits 0 when the plug is connected and 1, printing nothing, when it is not; errors also
   exit 1, but print why.
 
+More facts, snapd 2.78 on Ubuntu 24.04 [Verified 2026-12-17]:
+- With `camera` and `audio-record` off, the snap sees no camera and no microphone at all (Qt lists 0 of each
+  inside the confinement), and the sound server refuses to record for it.
+- A snap cannot connect its own plugs, and AppArmor stops it from asking GNOME Settings to open a page
+  (`org.gnome.Settings` over D-Bus: AccessDenied). GNOME Settings 46 has a switch for each of a snap's plugs
+  under Apps › the app, so users need no terminal.
+- After `snap connect m365linux:u2f-devices`, a running app sees the key only once it is restarted.
+
 ## Options considered
 ### Option A — Snap only: the engine without its sandbox, snapd's confinement checked at start
 - Pros: The app is in the Snap Store and App Center, and store updates reach users quickly.
@@ -48,10 +56,12 @@ Option A, for the snap only.
   seccomp filter (snapd's, which it inherits) instead of checking for its own namespaces. Everywhere else the gate
   is unchanged. A snap without AppArmor (e.g. on Fedora) is not confined this way, so it keeps needing the engine
   sandbox and refuses to start without it.
-- Camera and microphone: once the gate passes, a message names those that are switched off and the command to
-  switch them on. It comes at start because Chromium never asks for a camera it cannot see, so a hint at request
-  time would never show. The security-key dialog names `u2f-devices` when it is off, and `--check` lists all three.
-  The guard keeps `SNAP_COOKIE` in the snap so that `snapctl` works.
+- Camera and microphone: a short message names those that are off and points to Settings › Apps › M365 Linux,
+  where the desktop turns them on. It comes once per signed-in profile, when the first sign-in completes (owner's
+  choice, 2026-12-17): while they are off the snap sees no camera or microphone at all, so Teams never asks and a
+  hint at request time would never show. The security-key window shows the same message instead of "Insert your
+  security key" while `u2f-devices` is off, and `--check` lists all three with the `snap connect` command. The
+  guard keeps `SNAP_COOKIE` in the snap so that `snapctl` works.
 
 ## Rationale
 The store's terms leave A or B. The owner chose A on 2026-12-16. The gatekeeper loads only Microsoft 365 pages and

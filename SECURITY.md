@@ -21,8 +21,8 @@ and so that nothing about you leaves your computer except your normal Microsoft 
   Microsoft 365 session in the app, your home folder and removable media, the network, and your X11 display
   (where any app can watch other windows).
 - For the full sandbox, use the deb, rpm or Arch package.
-- In the snap, camera, microphone and security keys start switched off; the app shows the command that
-  switches each one on.
+- In the snap, camera, microphone and security keys start turned off, and only you can turn them on
+  (Settings › Apps › M365 Linux, or `snap connect`). The app cannot turn them on by itself.
 
 ### Only Microsoft 365 loads inside
 - A gatekeeper written in plain Python checks **every navigation, popup, permission request and

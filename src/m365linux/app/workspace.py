@@ -28,7 +28,7 @@ from m365linux.domain import catalogue as cat
 from m365linux.domain import dlp, perm, signin
 from m365linux.domain import workspace as ws_domain
 from m365linux.domain.audev import intent
-from m365linux.domain.msg import message
+from m365linux.domain.msg import message, snap_access_message
 from m365linux.domain.types import (
     AuditType,
     CommitObservation,
@@ -90,6 +90,7 @@ class WorkspaceCoordinator(BasePageOwner):
         self._pending_link: str | None = None
         self._lookup_page: PageId | None = None
         self._tick_timer: TimerId | None = None
+        self._snap_off: tuple[str, ...] = ()  # the snap's camera/microphone plugs that are off (ADR-0019)
 
     # ------------------------------------------------------------ wiring
     def set_org_service(self, org: OrgService) -> None:
@@ -116,9 +117,10 @@ class WorkspaceCoordinator(BasePageOwner):
     def signin_state(self) -> SignInState:
         return self._signin
 
-    def on_startup_completed(self, previous_session: bool) -> None:
+    def on_startup_completed(self, previous_session: bool, snap_off: tuple[str, ...] = ()) -> None:
         """MOD-START's "gate passed" event. Welcome screen first (UC-01) unless a session exists."""
         self._gate_passed = True
+        self._snap_off = snap_off
         self._schedule_tick()
         if previous_session:
             self.select_service(ServiceId.OUTLOOK)  # signed in with Teams' session: mail alerts from the start
@@ -294,6 +296,11 @@ class WorkspaceCoordinator(BasePageOwner):
         self._signin = new
         write_audit(self._audit, self._clock, intents, self._profile.org)
         self._update_sidebar()
+        if new is SignInState.SIGNED_IN and self._snap_off and not self._profile.snap_notice_shown:
+            # Once, after sign-in: the snap sees no camera or microphone, so Teams never asks for one (ADR-0019).
+            self._view.show_message(snap_access_message(self._snap_off))
+            self._profile = replace(self._profile, snap_notice_shown=True)
+            self._save_profile()
 
     def is_shown(self, page: PageId) -> bool:
         return self._ws.active is not None and self._pages.get(self._ws.active) == page

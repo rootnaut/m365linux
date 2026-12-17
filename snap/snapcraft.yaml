@@ -12,7 +12,8 @@ description: |
   telemetry are blocked, and the browser engine runs inside the snap's confinement, checked at every
   start. Links to other websites open in your default browser.
 
-  Camera, microphone and security keys start switched off. To use them, run:
+  Camera, microphone and security keys start turned off. To use them, turn them on in
+  Settings › Apps › M365 Linux and restart the app, or run:
   sudo snap connect m365linux:camera
   sudo snap connect m365linux:audio-record
   sudo snap connect m365linux:u2f-devices

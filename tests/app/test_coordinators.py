@@ -169,14 +169,11 @@ class TestStartup:
         w.boot(signout_server_failed=True)
         assert w.view.messages and w.view.messages[0].title
 
-    def test_snap_camera_and_microphone_that_are_off_are_named_after_the_gate(self):
-        # Chromium never asks for a camera it cannot see, so a request-time hint would never show (ADR-0019).
+    def test_snap_camera_and_microphone_notice_is_not_shown_at_start(self):
         w = World()
         w.platform.caps = PlatformCaps("x11", screenshare=True, snap_off=("camera", "audio-record"))
         w.boot()
-        m = w.view.messages[-1]
-        assert "camera and microphone" in m.what
-        assert "sudo snap connect m365linux:camera && sudo snap connect m365linux:audio-record" in m.action
+        assert w.view.messages == []  # it waits for the sign-in (ADR-0019)
 
     def test_no_snap_message_when_nothing_is_off(self):
         w = World()
@@ -195,6 +192,30 @@ class TestWorkspace:
         w.commit(teams, TEAMS)
         w.clock.run_due()
         return w, teams
+
+    def snap_signed_in(self, profile=None):
+        w = World(profile=profile)
+        w.platform.caps = PlatformCaps("x11", screenshare=True, snap_off=("camera", "audio-record"))
+        w.boot()
+        w.ws.sign_in()
+        teams = w.page(ServiceId.TEAMS)
+        w.nav(teams, TEAMS, typ=NavType.TYPED)
+        w.commit(teams, TEAMS)
+        return w, teams
+
+    def test_snap_camera_and_microphone_notice_shows_once_after_sign_in(self):
+        # The snap sees no camera or microphone while they are off, so Teams never asks for one (ADR-0019).
+        w, teams = self.snap_signed_in()
+        assert [m.title for m in w.view.messages] == ["Allow access to your camera and microphone"]
+        assert "Settings › Apps › M365 Linux" in w.view.messages[0].action
+        assert w.store.saved_profile[-1].snap_notice_shown
+        w.commit(teams, "https://login.microsoftonline.com/common/oauth2/v2.0/authorize")  # signed in again
+        w.commit(teams, TEAMS)
+        assert len(w.view.messages) == 1
+
+    def test_snap_notice_already_shown_for_this_profile_stays_hidden(self):
+        w, _ = self.snap_signed_in(profile={"snap_notice": True})
+        assert w.ws.signin_state is SignInState.SIGNED_IN and w.view.messages == []
 
     def test_sign_in_loads_only_teams(self):
         """D-093: nothing loads in the background; each app signs in (silently) when first opened."""

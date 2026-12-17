@@ -36,7 +36,7 @@ def write_audit(
 
 
 # Profile-state format shared with MOD-CFG (``profile-state.ini``). Keys are fixed; values untrusted.
-PROFILE_KEYS = ("org_site", "org_my", "remembered", "personal")
+PROFILE_KEYS = ("org_site", "org_my", "remembered", "personal", "snap_notice")
 
 
 def profile_from_raw(raw: Mapping[str, object]) -> tuple[ProfileState, int]:
@@ -52,7 +52,7 @@ def profile_from_raw(raw: Mapping[str, object]) -> tuple[ProfileState, int]:
         dropped += 1
     remembered = validate_remembered(items)
     dropped += len(items) - len(remembered.entries)
-    return ProfileState(org, remembered, raw.get("personal") is True), dropped
+    return ProfileState(org, remembered, raw.get("personal") is True, raw.get("snap_notice") is True), dropped
 
 
 def profile_to_raw(p: ProfileState) -> dict[str, object]:
@@ -62,4 +62,6 @@ def profile_to_raw(p: ProfileState) -> dict[str, object]:
         out["org_my"] = p.org.my_host
     if p.personal:
         out["personal"] = True
+    if p.snap_notice_shown:
+        out["snap_notice"] = True
     return out

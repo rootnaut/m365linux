@@ -53,7 +53,8 @@ Download the package for your distribution from
 > there, and the app does not run without it.
 
 > [!NOTE]
-> The snap starts with camera, microphone and security keys switched off. Switch them on with
+> The snap starts with camera, microphone and security keys turned off. Turn them on in
+> **Settings › Apps › M365 Linux**, then restart the app. On desktops without that page, run
 > `sudo snap connect m365linux:camera`, `sudo snap connect m365linux:audio-record` and
 > `sudo snap connect m365linux:u2f-devices`.
 

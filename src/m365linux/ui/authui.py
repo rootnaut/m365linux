@@ -59,7 +59,8 @@ class SecurityKeyDialog(QDialog):
                  ) -> None:  # fmt: skip
         super().__init__(parent)
         self._req = req
-        self._hint = f"\n\n{hint.what} {hint.why} {hint.action}" if hint else ""
+        # Access off in the snap (ADR-0019): asking to insert a key would not help, so say how to allow it.
+        self._hint = f"{hint.title}\n\n{hint.what} {hint.why} {hint.action}" if hint else ""
         self._finished = False
         self._new_pin = False  # setting/changing a PIN needs it twice
         self.setWindowTitle(f"Security key — {req.relyingPartyId()}")
@@ -68,7 +69,7 @@ class SecurityKeyDialog(QDialog):
         self._text = QLabel()
         self._text.setTextFormat(Qt.TextFormat.PlainText)
         self._text.setWordWrap(True)
-        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # the hint's command
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._accounts = QListWidget()
         self._pin = QLineEdit()
         self._pin2 = QLineEdit()
@@ -120,7 +121,7 @@ class SecurityKeyDialog(QDialog):
                 self._finished = True
                 self.accept()
             else:
-                self._text.setText("Insert your security key." + self._hint)
+                self._text.setText(self._hint or "Insert your security key.")
                 self._show()
         except Exception:
             log.exception("security key dialog error")

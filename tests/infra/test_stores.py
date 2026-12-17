@@ -39,10 +39,11 @@ class TestIniStore:
 
     def test_profile_round_trip(self, tmp_path):
         st = self.store(tmp_path)
-        p = ProfileState(org=OrgHosts("contoso.sharepoint.com", "contoso-my.sharepoint.com"), personal=True)
+        p = ProfileState(org=OrgHosts("contoso.sharepoint.com", "contoso-my.sharepoint.com"), personal=True,
+                         snap_notice_shown=True)
         st.save_profile_state(p)
         loaded, dropped = profile_from_raw(st.load_profile_state())
-        assert loaded.org == p.org and loaded.personal and dropped == 0
+        assert loaded.org == p.org and loaded.personal and loaded.snap_notice_shown and dropped == 0
 
     def test_missing_file_is_defaults(self, tmp_path):
         assert self.store(tmp_path).load_settings() == {}

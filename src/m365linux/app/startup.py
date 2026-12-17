@@ -25,7 +25,7 @@ from m365linux.app.workspace import WorkspaceCoordinator
 from m365linux.domain import catalogue as cat
 from m365linux.domain import workspace as ws_domain
 from m365linux.domain.audev import intent
-from m365linux.domain.msg import message, snap_access_message
+from m365linux.domain.msg import message
 from m365linux.domain.types import AuditType, MessageKey, PageKind
 
 log = logging.getLogger(__name__)
@@ -131,11 +131,9 @@ class StartupCoordinator(BasePageOwner):
     # ------------------------------------------------------------ FN-START-04
     def after_gate(self) -> None:
         inp = self._input
-        if self._caps.snap_off:  # at start: Chromium never asks for a camera it cannot see (ADR-0019)
-            self._view.show_message(snap_access_message(self._caps.snap_off))
         if inp.signout_server_failed:
             self._view.show_message(message(MessageKey.SIGNOUT_SERVER_FAILED))
-        self._ws.on_startup_completed(previous_session=inp.previous_session_exists)
+        self._ws.on_startup_completed(previous_session=inp.previous_session_exists, snap_off=self._caps.snap_off)
         settings = self._ws.settings
         if settings.start_minimised and inp.previous_session_exists:
             self._view.start_hidden()  # first run always shows the welcome screen (UC-01)

@@ -9,10 +9,13 @@ All notable changes to M365 Linux. Download packages from
 - The snap runs the browser engine without its own sandbox, because the Snap Store allows that sandbox only
   for highly trusted publishers. The app checks the snap's confinement at every start instead and refuses to
   run without it. Every other package keeps the sandbox (see SECURITY.md).
-- In the snap, camera, microphone and security keys start switched off. The app shows the command that
-  switches each one on, and `m365linux --check` lists them.
+- In the snap, camera, microphone and security keys start turned off. The app says once, after you sign in,
+  that the camera and microphone need your permission in Settings › Apps › M365 Linux; the security-key window
+  says the same for security keys. `m365linux --check` lists all three with the terminal command.
 
 ### Fixed
+- Signing in with a passkey or security key no longer stops at an empty page: Microsoft's new passkey step is
+  allowed.
 - The snap starts on every machine: its graphics libraries are no longer dropped at start.
 
 ## 1.1.0
