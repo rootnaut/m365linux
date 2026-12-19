@@ -136,6 +136,12 @@ def _inside_snap(value: str, root: str) -> str | None:
     return ":".join(parts) if ok else None
 
 
+def _own_sound_server(value: str) -> str | None:
+    """PULSE_SERVER as the snap launcher sets it: kept only as the user's own socket, never a network server."""
+    real = os.path.realpath(value.removeprefix("unix:")) if value.startswith("unix:/") else ""
+    return "unix:" + real if real == f"/run/user/{os.getuid()}/pulse/native" else None
+
+
 def filter_environment(env: Mapping[str, str], snap: str | None = None) -> tuple[dict[str, str], tuple[str, ...]]:
     """Return (kept, removed names). Values are never returned for removed names.
 
@@ -147,6 +153,10 @@ def filter_environment(env: Mapping[str, str], snap: str | None = None) -> tuple
         allowed = name in ENV_ALLOW_EXACT or name.startswith(ENV_ALLOW_PREFIX)
         # snapctl tells snapd which snap asks with it; 'snapctl is-connected' fails without it (ADR-0019).
         allowed = allowed or (snap is not None and name == "SNAP_COOKIE")
+        # The snap's runtime folder is its own: the engine finds the desktop's sound server only by PULSE_SERVER.
+        if snap is not None and name == "PULSE_SERVER" and (server := _own_sound_server(value)):
+            kept[name] = server
+            continue
         if not allowed and snap is not None and _ENV_NAME.match(name) and "\x00" not in value:
             inside = _inside_snap(value, snap)
             if inside is not None:

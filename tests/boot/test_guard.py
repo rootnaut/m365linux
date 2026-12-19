@@ -61,6 +61,19 @@ def test_snap_cookie_kept_only_in_a_snap(tmp_path):
     assert "SNAP_COOKIE" in guard.filter_environment(env)[1]
 
 
+def test_sound_server_kept_in_a_snap_only_as_the_users_own_socket(tmp_path):
+    """The snap's runtime folder is its own, so the engine finds the desktop's sound server only by PULSE_SERVER:
+    without it calls had no microphone, speaker or ringing (NotFoundError, 2026-12-19)."""
+    uid = os.getuid()
+    own = f"unix:/run/user/{uid}/snap.m365linux/../pulse/native"  # as the snap launcher sets it
+    kept = guard.filter_environment({"PULSE_SERVER": own}, str(tmp_path))[0]
+    assert kept == {"PULSE_SERVER": f"unix:/run/user/{uid}/pulse/native"}
+    for bad in ("tcp:203.0.113.5:4713", f"unix:/run/user/{uid + 1}/pulse/native", "unix:/tmp/pulse/native",
+                f"/run/user/{uid}/pulse/native", f"unix:/run/user/{uid}/pulse/native/../../x/pulse/native"):  # fmt: skip
+        assert "PULSE_SERVER" in guard.filter_environment({"PULSE_SERVER": bad}, str(tmp_path))[1], bad
+    assert "PULSE_SERVER" in guard.filter_environment({"PULSE_SERVER": own})[1]  # outside a snap the default works
+
+
 def test_snapd_host_driver_folders_are_kept_in_a_snap(tmp_path):
     """The snap launcher puts snapd's host graphics-driver folders first; dropping the whole path left the engine's
     helper process without libGL.so.1 (crash at start, 2026-12-15). Only snapd's own root-owned folders count."""

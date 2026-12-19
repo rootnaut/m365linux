@@ -9,6 +9,8 @@ All notable changes to M365 Linux. Download packages from
 - Teams calls and meetings have sound, microphone, camera and screen sharing again. Teams now takes a browser
   that keeps no permission answers for one that blocks the devices, so it listed none and never asked. The app
   still decides when Teams opens a device: your remembered answer, or its question.
+- In the snap, calls have sound and a microphone: the app no longer drops the sound-server address that the
+  snap gives it, so the browser engine found no speaker or microphone at all.
 - Excel workbooks of your organisation no longer stall while loading: the Microsoft 365 sign-in frame and
   Office's add-in frame inside them are allowed.
 
