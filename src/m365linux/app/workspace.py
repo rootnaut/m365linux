@@ -8,7 +8,7 @@ when the start-up gate passed (D-067: no mutual calls).
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 from m365linux.app.common import write_audit
@@ -245,6 +245,9 @@ class WorkspaceCoordinator(BasePageOwner):
         self._p.set_remembered(remembered)
         self._remembered_changed(remembered)  # shows SAVE_FAILED itself: the grant would return at restart
         write_audit(self._audit, self._clock, intents, self._profile.org)
+
+    def check_updates(self, done: Callable[[str | None, bool], None]) -> None:
+        self._updates.check_manually(done)
 
     def report_crash(self) -> None:
         self._crash.offer_report()

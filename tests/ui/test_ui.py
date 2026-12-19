@@ -139,7 +139,7 @@ class TestDialogs:
     def test_dismiss_all_never_answers(self, dialogs):
         answers = []
         dialogs.confirm_org(OrgHosts("contoso.sharepoint.com", "contoso-my.sharepoint.com"), answers.append)
-        dialogs.ask_update_opt_in(answers.append)
+        dialogs.confirm_sign_out(answers.append)
         dialogs.dismiss_all()
         assert answers == [] and dialogs._open == []
 
@@ -405,7 +405,7 @@ class TestRedesign:
 
         w, cmd = self.make(qtbot)
         saved = []
-        d = SettingsDialog(w, Settings(), saved.append)
+        d = SettingsDialog(w, Settings(), saved.append, lambda done: None)
         qtbot.addWidget(d)
         d.autohide.setChecked(True)
         d.visible[ServiceId.WORD].setChecked(False)
@@ -419,6 +419,29 @@ class TestRedesign:
         dlg._save()
         assert cmd.calls[-1][0] == "apply_settings" and cmd.calls[-1][1]["tab_bar"] == "autohide"
         assert w.topbar.maximumHeight() == 0
+
+    def test_settings_check_for_updates_button(self, qtbot):
+        from m365linux.domain.types import Settings
+        from m365linux.ui.dialogs import SettingsDialog
+
+        w, cmd = self.make(qtbot)
+        asked = []
+        d = SettingsDialog(w, Settings(), lambda s: None, asked.append)  # the window owns it: deleted below
+        d.check.click()
+        assert not d.check.isEnabled() and d.check_result.text() == "Checking…"
+        for answer, text in (((None, False), "Couldn't check. Try again later."), ((None, True), "You're up to date."),
+                             (("9.9.9", True), "Version 9.9.9 is available.")):  # fmt: skip
+            asked[-1](*answer)
+            assert d.check.isEnabled() and d.check_result.text() == text
+            d.check.click()
+        d.close()
+        d.deleteLater()
+        qtbot.wait(10)
+        asked[-1](None, True)  # an answer after the dialog closed is dropped
+        w.open_settings()  # wiring: the button asks through the command port
+        dlg = [c for c in w.findChildren(SettingsDialog) if c is not d][-1]
+        dlg.check.click()
+        assert cmd.calls[-1][0] == "check_updates"
 
     def test_dark_theme_switch(self, qtbot):
         from m365linux.ui.theme import DARK

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from m365linux.app.ports import NetError
 from m365linux.app.services import (
     MAX_ISSUE_URL,
@@ -311,6 +313,21 @@ class TestUpdate:
         assert view.messages and view.actions[0] is not None
         view.actions[0]()
         assert browser.opened == ["https://example.org/rel"]
+
+    def test_check_button_tells_each_result_without_opting_in(self):
+        """Settings' Check for updates button (owner, 2026-12-19): one check, opted in or not, off the UI thread."""
+        for net, told in ((FakeNet("0.2.0\n"), ("0.2.0", True)), (FakeNet("0.1.0"), (None, True)),
+                          (FakeNet("<html>"), (None, False)), (FakeNet(fail=True), (None, False))):  # fmt: skip
+            u, view, _, clock = self.make(net)
+            got = []
+            u.check_manually(lambda *answer, got=got: got.append(answer))
+            for _ in range(200):
+                if got:
+                    break
+                time.sleep(0.01)
+                clock.advance(0.1)
+            assert got == [told] and not u.enabled
+            assert bool(view.messages) is (told[0] is not None)  # a newer version also shows the usual notice
 
     def test_same_garbage_or_error_silent(self):
         for net in (FakeNet("0.1.0"), FakeNet("<html>"), FakeNet(fail=True)):

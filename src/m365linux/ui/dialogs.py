@@ -12,6 +12,7 @@ import os
 from collections.abc import Callable
 from dataclasses import replace
 
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWebEngineCore import QWebEngineDesktopMediaRequest
 from PySide6.QtWidgets import (
@@ -241,15 +242,6 @@ class Dialogs:
         )
         self._question(m, "Sign out", "Cancel", on_answer)
 
-    def ask_update_opt_in(self, on_answer: Callable[[bool], None]) -> None:
-        m = UserMessage(
-            "Check for updates?",
-            "The app can check once a day whether a new version exists.",
-            "It only downloads a version number from the project's site; nothing about you is sent.",
-            "You can change this later in Settings.",
-        )
-        self._question(m, "Check for updates", "Don't check", on_answer)
-
     def preview_crash_report(self, text: str, on_answer: Callable[[bool], None]) -> None:
         d = QDialog(self._parent)
         d.setWindowTitle("Send crash report?")
@@ -382,10 +374,17 @@ class PermissionsDialog(QDialog):
 
 # ---------------------------------------------------------------- settings (D-086; more in M6)
 class SettingsDialog(QDialog):
-    def __init__(self, parent: QWidget, current: Settings, on_save: Callable[[Settings], None]) -> None:
+    def __init__(
+        self,
+        parent: QWidget,
+        current: Settings,
+        on_save: Callable[[Settings], None],
+        check_updates: Callable[[Callable[[str | None, bool], None]], None],
+    ) -> None:
         super().__init__(parent)
         self._current = current
         self._on_save = on_save
+        self._check_updates = check_updates
         self.setWindowTitle("Settings")
         self.setAccessibleName("Settings")
         self.setMinimumWidth(480)
@@ -421,6 +420,14 @@ class SettingsDialog(QDialog):
             cb.setChecked(on)
             lay.addWidget(cb)
         row = QHBoxLayout()
+        self.check = QPushButton("Check for updates")
+        self.check.clicked.connect(self._check)
+        self.check_result = label("", wrap=False)
+        row.addWidget(self.check)
+        row.addWidget(self.check_result)
+        row.addStretch(1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
         row.addWidget(label("Free memory of unused Office apps after", wrap=False))
         self.suspend = QSpinBox()
         self.suspend.setRange(ws_domain.MIN_DELAY_S // 60, ws_domain.MAX_DELAY_S // 60)
@@ -455,3 +462,17 @@ class SettingsDialog(QDialog):
     def _save(self) -> None:
         self._on_save(self.result_settings())
         self.accept()
+
+    def _check(self) -> None:
+        self.check.setEnabled(False)
+        self.check_result.setText("Checking…")
+        self._check_updates(self._checked)
+
+    def _checked(self, newer: str | None, ok: bool) -> None:
+        if not shiboken6.isValid(self.check_result):
+            return  # the dialog closed while the check ran
+        self.check.setEnabled(True)
+        self.check_result.setText(
+            f"Version {newer} is available." if newer else "You're up to date." if ok else
+            "Couldn't check. Try again later."
+        )  # fmt: skip

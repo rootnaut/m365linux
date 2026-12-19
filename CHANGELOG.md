@@ -5,6 +5,10 @@ All notable changes to M365 Linux. Download packages from
 
 ## 1.1.2
 
+### Changed
+- The app no longer asks at start whether to check for updates. Settings has a Check for updates button,
+  and the daily check stays there to turn on.
+
 ### Fixed
 - Teams calls and meetings have sound, microphone, camera and screen sharing again. Teams now takes a browser
   that keeps no permission answers for one that blocks the devices, so it listed none and never asked. The app

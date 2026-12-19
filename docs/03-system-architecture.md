@@ -142,7 +142,7 @@ MOD-NAV does **not** need the account state (the "started by app/service" fact i
 | MOD-AUDIT | **Audit Writer** | Infrastructure | Escaped JSON lines, rotation 5 MB × 3; read access for the log viewer |
 | MOD-NET | **HTTPS Client** | Infrastructure | Python HTTPS with certificate validation, **no redirects**, fixed User-Agent; never the engine profile |
 | MOD-UI | **Shell UI** | Presentation | Main window, sidebar, **web views** (attaches pages handed over by MOD-MAIN), **popup windows** (title = current host), welcome, offline page, settings, permission manager, **log viewer**, tray menu |
-| MOD-DLG | **Dialogs** | Presentation | Permission prompts, download confirm/overwrite, organisation confirm, **X11 screen/window picker**, crash preview, update question, error messages |
+| MOD-DLG | **Dialogs** | Presentation | Permission prompts, download confirm/overwrite, organisation confirm, **X11 screen/window picker**, crash preview, error messages |
 | MOD-AUTHUI | **Security Key Dialogs** | Presentation | WebAuthn UX dialogs; receives the engine's request object (wired by MOD-MAIN) |
 | MOD-CLI | **CLI Output** | Presentation | Implements `ReportPort` for `--check` (terminal output) |
 | MOD-BOOT | **Bootstrap Guard** | L1 (stdlib) | Root check, core dumps off, argv allow-list, environment allow-list, umask/dirs, single-instance lock, pending wipe; returns `BootResult` |
@@ -156,7 +156,7 @@ MOD-NAV does **not** need the account state (the "started by app/service" fact i
 | `EngineEventPort` (page loaded/failed, renderer started, notification shown) | inbound | MOD-WSC, MOD-START | MOD-WEB, MOD-NOTIF |
 | `EnginePort` (load, set lifecycle, close pages, release profile, wipe paths) | outbound | MOD-WEB | MOD-WSC, MOD-SES, MOD-ORG, MOD-START, MOD-POLC |
 | `ViewPort` (show service, welcome, offline, message) | outbound | MOD-UI | MOD-WSC, MOD-START, MOD-SES |
-| `DialogPort` (ask permission, confirm download/org, pick screen, crash preview, update question) | outbound | MOD-DLG | MOD-POLC, MOD-DL, MOD-ORG, MOD-CRASH, MOD-START |
+| `DialogPort` (ask permission, confirm download/org, pick screen, crash preview) | outbound | MOD-DLG | MOD-POLC, MOD-DL, MOD-ORG, MOD-CRASH, MOD-START |
 | `StorePort` (settings, profile state) | outbound | MOD-CFG | MOD-POLC, MOD-WSC, MOD-ORG, MOD-SES, MOD-START |
 | `AuditPort` | outbound | MOD-AUDIT | all coordinators/services |
 | `BrowserPort` | outbound | MOD-EXT | MOD-POLC, MOD-UPD, MOD-CRASH |
@@ -237,7 +237,7 @@ flowchart TB
 14. Detect X11/Wayland and screen-share capability.
 15. **Sandbox gate:** load a blank internal page; MOD-PLAT verifies its renderer is sandboxed; failure or timeout → message + quit (FR-PLAT-07). In the snap: snapd's confinement instead of the engine sandbox (ADR-0019).
 16. Write start-up audit events (removed env names, checks).
-17. Show UI; first start → update question; previous crash → offer report.
+17. Show UI; daily update check if turned on in Settings; previous crash → offer report.
 18. Load Teams and Outlook (if signed in) or show welcome.
 
 ---
@@ -322,7 +322,7 @@ MOD-WS tracks time since last shown; over the delay and suspendable → MOD-WSC 
 MOD-ORG asks MOD-POLC for a **UTILITY** page (purpose *org lookup*) and an app-started load of the OneDrive start page → MOD-NAV reports the first redirect target matching `<label>-my.sharepoint.com` within that app-started chain as an **organisation candidate** (decision BLOCK — never rendered) → MOD-TENANT derives exact hosts → `DialogPort` confirm → `StorePort` save → MOD-WSC enables OneDrive/SharePoint → the utility page is closed on every path, including timeout (D-065 B5).
 
 ### 6.12 Update check (opt-in)
-MOD-UPD → `NetPort` (HTTPS, certificate validation, no redirects, fixed User-Agent) → version number only → notice with fixed release-page link via `BrowserPort`.
+MOD-UPD → `NetPort` (HTTPS, certificate validation, no redirects, fixed User-Agent) → version number only → notice with fixed release-page link via `BrowserPort`. Never asked at start: once a day only if turned on in Settings, or once from Settings' Check for updates button (off the UI thread).
 
 ### 6.13 Crash report
 MOD-CRASH stores text records (traceback, versions, event type), redacted. On next start the user may report: `DialogPort` shows the full text; `BrowserPort` opens a GitHub issue URL containing **only a short summary** (≤ 2048 characters); the user pastes the reviewed details.

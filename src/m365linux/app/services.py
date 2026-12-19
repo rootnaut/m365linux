@@ -26,7 +26,6 @@ from m365linux.app.ports import (
     CrashStorePort,
     DialogPort,
     FilePort,
-    NetError,
     NetPort,
     PlatformPort,
     ReportPort,
@@ -539,17 +538,43 @@ class UpdateService:
             self._timer = self._clock.schedule(UPDATE_INTERVAL_S, self._periodic)
 
     def check_now(self) -> None:
-        if not self._enabled or not self._version_url or self._current is None:
+        if not self._enabled or self._current is None:
             return
+        latest = self._latest()
+        if latest is not None and latest > self._current:
+            self._notify(latest)
+
+    def check_manually(self, done: Callable[[str | None, bool], None]) -> None:
+        """Settings' Check for updates button: one check, opted in or not. ``done(newer version or None, checked)``
+        runs on the UI thread; a newer version also shows the usual notice."""
+        box: list[tuple[int, int, int] | None] = []
+        threading.Thread(target=lambda: box.append(self._latest()), daemon=True).start()  # the window never waits
+
+        def poll() -> None:
+            if not box:
+                self._clock.schedule(0.1, poll)
+                return
+            latest = box[0]
+            if latest is None or self._current is None:
+                done(None, False)
+            elif latest > self._current:
+                self._notify(latest)
+                done(".".join(str(x) for x in latest), True)
+            else:
+                done(None, True)
+
+        self._clock.schedule(0.1, poll)
+
+    def _latest(self) -> tuple[int, int, int] | None:
+        """The published version, or None when it cannot be read. Safe on any thread."""
+        if not self._version_url:
+            return None
         try:
-            text = self._net.get_text(self._version_url, 4096, 10.0)
-        except NetError:
-            return
+            return parse_version(self._net.get_text(self._version_url, 4096, 10.0))
         except Exception:
-            return
-        latest = parse_version(text)
-        if latest is None or latest <= self._current:
-            return
+            return None
+
+    def _notify(self, latest: tuple[int, int, int]) -> None:
         url = self._releases_url
         version = ".".join(str(x) for x in latest)
         self._view.show_message(message(MessageKey.UPDATE_AVAILABLE, version=version), action=lambda: self._open(url))

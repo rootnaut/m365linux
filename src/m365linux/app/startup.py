@@ -137,19 +137,7 @@ class StartupCoordinator(BasePageOwner):
         settings = self._ws.settings
         if settings.start_minimised and inp.previous_session_exists:
             self._view.start_hidden()  # first run always shows the welcome screen (UC-01)
-        if settings.update_opt_in is None:
-            asked = [False]
-
-            def answer(ok: bool) -> None:
-                if asked[0]:
-                    return  # answered at most once (DialogPort contract)
-                asked[0] = True
-                raw = ws_domain.settings_to_raw(self._ws.settings)
-                raw["update_opt_in"] = ok
-                self._ws.apply_settings(raw)
-
-            self._dialogs.ask_update_opt_in(answer)
-        elif settings.update_opt_in:
+        if settings.update_opt_in:  # off until turned on in Settings: the app no longer asks at start (2026-12-19)
             self._updates.set_opt_in(True)
         if self._crash.has_unoffered():
             self._crash.offer_report()

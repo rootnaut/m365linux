@@ -668,7 +668,7 @@ class MainWindow(QMainWindow):
             self._cmd.apply_settings(ws_domain.settings_to_raw(new))
             self.set_tab_bar(new.tab_bar)
 
-        d = SettingsDialog(self, self._settings(), save)
+        d = SettingsDialog(self, self._settings(), save, self._cmd.check_updates)
         d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         d.open()
 

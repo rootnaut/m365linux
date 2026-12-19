@@ -143,15 +143,14 @@ class TestStartup:
         assert (w.page(ServiceId.TEAMS), TEAMS) in w.engine.loads
         assert w.page(ServiceId.OUTLOOK) is not None and w.ws.workspace.active is ServiceId.TEAMS
 
-    def test_update_question_on_first_start(self):
+    def test_no_update_question_at_start(self):
+        """The first-start question is gone (owner, 2026-12-19): the daily check is off until turned on in Settings."""
         w = World()
         w.boot()
-        assert len(w.dialogs.update_opt_in) == 1
-        w.dialogs.update_opt_in[0](True)
-        assert w.store.saved_settings[-1].update_opt_in is True and w.updates.enabled
-        w2 = World(settings={"update_opt_in": False})
+        assert w.dialogs.total() == 0 and not w.updates.enabled
+        w2 = World(settings={"update_opt_in": True})
         w2.boot()
-        assert w2.dialogs.update_opt_in == []
+        assert w2.updates.enabled
 
     def test_invalid_stored_values_are_dropped(self):
         w = World(settings={"suspend_delay_s": "lots"}, profile={"org_site": "x", "org_my": "y"})

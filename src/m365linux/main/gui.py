@@ -165,6 +165,9 @@ class CommandRelay:
     def revoke_permission(self, origin: str, ptype: PermissionType) -> None:
         self._t().revoke_permission(origin, ptype)
 
+    def check_updates(self, done: Callable[[str | None, bool], None]) -> None:
+        self._t().check_updates(done)
+
     def report_crash(self) -> None:
         self._t().report_crash()
 
