@@ -412,6 +412,17 @@ class TestSubframes:
         assert self.sub(service_page(), AUTH_3P).decision.kind is BLOCK
         assert self.sub(service_page(), AUTH + "&prompt=consent").decision.kind is BLOCK
 
+    def test_excel_document_frames_load(self):
+        """A workbook of the organisation in Excel (trace 2026-12-19): the Microsoft 365 shell's hidden token frame
+        and the add-in frame (a 10 KB address) were blocked, and Excel retried every ~11 s before showing data."""
+        excel = service_page(ServiceId.EXCEL, "https://excel.cloud.microsoft/")
+        shell = AUTH.replace(FP, "89bee1f7-5e6e-4d8a-9f3d-ecd601259da7").replace("/common/", "/organizations/")
+        assert self.sub(excel, shell + "&prompt=none").decision.kind is ALLOW
+        assert self.sub(excel, shell + "&prompt=consent").decision.kind is BLOCK
+        addins = "https://contoso.sharepoint.com/_layouts/15/OfficeExtensionManager.aspx?" + "a" * 10400
+        assert self.sub(excel, addins).decision.kind is ALLOW
+        assert self.sub(excel, addins + "a" * 40000).decision.kind is BLOCK  # still a bound
+
     def test_silent_renewal_brokered_for_an_embedded_app(self):
         """Teams renews its embedded apps' tokens in a hidden frame, for their own client ids, brokered by Teams.
         Blocked, Teams stalled after a day without the app until a reload or a new sign-in (2026-12-09)."""

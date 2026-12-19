@@ -23,7 +23,8 @@ from m365linux.domain.types import (
 )
 
 MAX_URL = 2048  # hand-off, mailto and compose limit (FR-F7-23)
-MAX_PARSE_URL = 8192  # Microsoft sign-in URLs can be long (security review 2026-11-07)
+MAX_PARSE_URL = 32768  # sign-in URLs are long (security review 2026-11-07); Office's add-in frame reached 10 KB
+MAX_HANDOFF_URL = 8192  # the longest link ever handed to the browser (Teams Safe Links)
 # Teams opens every chat link through its Safe Links page on these hosts; the wrapped link plus Teams'
 # context runs past MAX_URL, and handing the page itself over keeps Microsoft's link check in the browser.
 SAFE_LINKS_HOSTS = frozenset({"teams.public.onecdn.static.microsoft", "statics.teams.cdn.office.net"})
@@ -244,7 +245,7 @@ def sanitize_for_handoff(url: NormalizedUrl) -> str:
         out += "?" + quote(url.query, safe=_URI_SAFE.replace("#", ""))
     if url.fragment:
         out += "#" + quote(url.fragment, safe=_URI_SAFE)
-    if len(out) > (MAX_PARSE_URL if url.scheme == "https" and url.host in SAFE_LINKS_HOSTS else MAX_URL):
+    if len(out) > (MAX_HANDOFF_URL if url.scheme == "https" and url.host in SAFE_LINKS_HOSTS else MAX_URL):
         raise HandoffRejected
     return out
 

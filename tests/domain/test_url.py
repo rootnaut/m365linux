@@ -2,6 +2,7 @@ import pytest
 
 from m365linux.domain.types import HandoffRejected, InvalidMailto, InvalidUrl, MailFields, OrgHosts, ServiceId
 from m365linux.domain.url import (
+    MAX_PARSE_URL,
     build_compose_url,
     document_service,
     download_address,
@@ -76,7 +77,7 @@ class TestParseUrl:
 
     def test_too_long(self):
         with pytest.raises(InvalidUrl):
-            parse_url("https://a.com/" + "a" * 8180)
+            parse_url("https://a.com/" + "a" * MAX_PARSE_URL)
 
     def test_long_sign_in_url_up_to_8k_is_accepted(self):  # security review item 4
         assert parse_url("https://login.microsoftonline.com/common/login?x=" + "a" * 5000).host

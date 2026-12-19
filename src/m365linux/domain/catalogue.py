@@ -124,6 +124,9 @@ _SIGNIN = SignInConfig(
         "00000003-0000-0ff1-ce00-000000000000",  # Office 365 SharePoint Online
         "d3590ed6-52b3-4102-aeff-aad2292ab01c",  # Microsoft Office
         "2821b473-fe24-4c86-ba16-62834d6e80c3",  # Office web apps (Word/Excel/PowerPoint) [Verified trace, D-095]
+        # Office365 Shell WCSS-Client: the Microsoft 365 shell's hidden token frame in Excel documents [Verified trace,
+        # 2026-12-19]. Not in any service's own list: it only ever signs in from a frame.
+        "89bee1f7-5e6e-4d8a-9f3d-ecd601259da7",
     }),  # R2: confirm against round-2 traces
     sign_out_url="https://login.microsoftonline.com/common/oauth2/v2.0/logout",
 )  # fmt: skip
