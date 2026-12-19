@@ -3,6 +3,15 @@
 All notable changes to M365 Linux. Download packages from
 [GitHub Releases](https://github.com/sysn00b/m365linux/releases).
 
+## 1.1.2
+
+### Fixed
+- Teams calls and meetings have sound, microphone, camera and screen sharing again. Teams now takes a browser
+  that keeps no permission answers for one that blocks the devices, so it listed none and never asked. The app
+  still decides when Teams opens a device: your remembered answer, or its question.
+- Excel workbooks of your organisation no longer stall while loading: the Microsoft 365 sign-in frame and
+  Office's add-in frame inside them are allowed.
+
 ## 1.1.1
 
 ### Changed
@@ -14,11 +23,6 @@ All notable changes to M365 Linux. Download packages from
   says the same for security keys. `m365linux --check` lists all three with the terminal command.
 
 ### Fixed
-- Teams calls and meetings have sound, microphone, camera and screen sharing again. Teams now takes a browser
-  that keeps no permission answers for one that blocks the devices, so it listed none and never asked. The app
-  still decides when Teams opens a device: your remembered answer, or its question.
-- Excel workbooks of your organisation no longer stall while loading: the Microsoft 365 sign-in frame and
-  Office's add-in frame inside them are allowed.
 - Signing in with a passkey or security key no longer stops at an empty page: Microsoft's new passkey step is
   allowed.
 - The snap starts on every machine: its graphics libraries are no longer dropped at start.
