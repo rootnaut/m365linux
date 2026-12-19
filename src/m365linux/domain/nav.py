@@ -380,9 +380,7 @@ def _decide_signin(st: NavState, ctx: NavContext, u: NormalizedUrl, event: Navig
                 return _result(SIGN_OUT, st, u)
             return _browser_or_block(click, st, u)
         own_redirect = event.nav_type is NavType.REDIRECT and not click and own
-        # D-074 (Q-008 N-1). Word/Excel/PowerPoint start pages sign in for a clicked file with their own client id;
-        # they show no chat or mail, so the click is the user's own (trace 2026-12-19: Excel stalled on every file).
-        own_signin_start = (not click or st.service in _DOC_APPS) and own and cat.is_authorize_path(u)
+        own_signin_start = not click and own and cat.is_authorize_path(u)  # D-074 (Q-008 N-1)
         # A server redirect from an allowed step on the page's own service host (e.g. a clicked
         # Teams link, or a hand-off into SharePoint, that needs a silent first-party sign-in).
         own_hop_redirect = event.nav_type is NavType.REDIRECT and st.chain_own_hop and cat.is_authorize_path(u)
