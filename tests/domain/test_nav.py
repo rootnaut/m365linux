@@ -170,6 +170,16 @@ class TestSignIn:
         s = service_page()
         assert go(s, AUTH, user=True).decision.kind is BLOCK
 
+    def test_file_click_on_office_start_page_signs_in(self):  # trace 2026-12-19: Excel stalled opening a file
+        office = "2821b473-fe24-4c86-ba16-62834d6e80c3"
+        auth = f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id={office}"
+        s = service_page(ServiceId.EXCEL, "https://excel.cloud.microsoft/en-us/")
+        assert go(s, auth, user=True).decision.kind is ALLOW
+        assert go(s, auth + "&prompt=consent", user=True).decision.kind is BROWSER  # consent never runs in the app
+        assert go(s, AUTH, user=True).decision.kind is BLOCK  # another app's client id
+        s = commit(new_page_state(PageKind.SERVICE, ServiceId.EXCEL), DOC)  # a document on the organisation's host
+        assert go(s, auth, user=True).decision.kind is BLOCK
+
     def test_silent_sign_in_brokered_by_the_page_own_service(self):
         s = service_page()
         assert go(s, brokered()).decision.kind is ALLOW  # Teams' own script, silent, answered at Teams' address
