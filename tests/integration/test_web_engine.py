@@ -185,6 +185,35 @@ def test_teams_and_outlook_ask_for_notifications_through_the_policy(qtbot, engin
     qtbot.waitUntil(granted, timeout=5000)
 
 
+def test_teams_reads_microphone_and_camera_as_allowed(qtbot, engine, server):
+    """The engine keeps no permission answers (ADR-0010), so Teams read "prompt", took it for a browser-level block,
+    listed no device and never asked: calls had no sound, mic or camera (2026-12-19). Opening a device still asks
+    the policy."""
+    from PySide6.QtWebEngineCore import QWebEngineScript
+
+    from m365linux.infra.web import DEVICES_NAME
+
+    e, _, _ = engine
+    (script,) = e.profile.scripts().find(DEVICES_NAME)
+    src = script.sourceCode()
+    assert "@match https://teams.cloud.microsoft/*" in src and "outlook" not in src and not script.runsOnSubFrames()
+    assert script.worldId() == QWebEngineScript.ScriptWorldId.MainWorld  # must replace what Teams' own code reads
+    pid = _loaded(qtbot, e, server)  # 127.0.0.1 is no Teams host, so run the script's code by hand
+    e.qpage(pid).runJavaScript(src, QWebEngineScript.ScriptWorldId.MainWorld)
+    e.qpage(pid).runJavaScript(
+        "Promise.all(['microphone', 'camera', 'notifications'].map(n => navigator.permissions.query({name: n})))"
+        ".then(r => window.__states = r.map(s => s.state).join())",
+        0,
+    )
+    seen: list[str] = []
+
+    def answered() -> None:
+        e.qpage(pid).runJavaScript("window.__states", 0, seen.append)
+        assert seen and seen[-1] == "granted,granted,prompt"
+
+    qtbot.waitUntil(answered, timeout=5000)
+
+
 def test_outlook_reminders_window_becomes_one_notification_per_showing(qtbot, engine, server):
     """Outlook's Reminders window (a dialog named "Reminders") is announced once with its text; a ticking
     "In 14 min" is no new reminder; the window coming back (snooze) is. Other dialogs are not reminders."""

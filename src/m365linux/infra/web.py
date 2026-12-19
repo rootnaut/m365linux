@@ -152,6 +152,27 @@ KEEP_ACTIVE_JS = (
 """
 )
 
+DEVICES_NAME = "m365linux-teams-devices"
+# The engine keeps no permission answers (ADR-0010), so Teams' pages always read "prompt" for microphone and camera.
+# Teams (since mid-December 2026) takes "prompt" for a browser-level block: it lists no device and never asks, so
+# calls had no sound, mic, camera or sharing [Verified 2026-12-19 in Teams' code and log]. Teams reads "granted";
+# opening a device still goes through MOD-PERM, which grants a remembered answer or asks.
+DEVICES_JS = (
+    "// ==UserScript==\n// @name m365linux-teams-devices\n"
+    + _matches(ServiceId.TEAMS)
+    + "// @run-at document-start\n// ==/UserScript==\n"
+    + """(() => {
+  const query = Permissions.prototype.query;
+  Permissions.prototype.query = async function (d) {
+    const s = await query.call(this, d);
+    if (s.state === "prompt" && d && (d.name === "microphone" || d.name === "camera"))
+      Object.defineProperty(s, "state", { configurable: true, get: () => "granted" });
+    return s;
+  };
+})();
+"""
+)
+
 NOTIFY_NAME = "m365linux-ask-notifications"
 # The engine keeps no permission answers (ADR-0010), so every Teams/Outlook page started with Notification.permission
 # "default": Teams checks for "granted" before each desktop notification and stopped asking after showing its banner
@@ -310,6 +331,7 @@ class QtEngine(QObject):
         W = QWebEngineScript.ScriptWorldId
         for script_name, source, world in (
             (KEEP_ACTIVE_NAME, KEEP_ACTIVE_JS, W.MainWorld),  # must replace what Teams' own code reads
+            (DEVICES_NAME, DEVICES_JS, W.MainWorld),
             (NOTIFY_NAME, NOTIFY_JS, W.ApplicationWorld),  # out of the page's reach
             (REMINDER_NAME, REMINDER_JS, W.ApplicationWorld),
         ):
