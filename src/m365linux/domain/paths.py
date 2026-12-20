@@ -43,6 +43,7 @@ def app_paths(env: Mapping[str, str], app_id: str = "m365linux") -> AppPaths:
         wipe_marker=os.path.join(state, "wipe-pending"),
         lock_file=os.path.join(runtime, "instance.lock"),
         link_socket=os.path.join(runtime, "links.sock"),
+        codec_file=os.path.join(data, "openh264", "libopenh264.so.7"),
     )
 
 

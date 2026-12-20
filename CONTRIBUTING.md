@@ -111,7 +111,8 @@ uv run ruff check . && uv run mypy && uv run lint-imports                 # with
 
 - deb, rpm, Arch, AppImage and tar.gz: `bash packaging/build.sh`. Output goes to `dist/` (git-ignored); the
   recipes are in [packaging/](packaging/).
-- snap: `snapcraft pack` (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)).
+- snap: `snapcraft pack` (recipe in [snap/snapcraft.yaml](snap/snapcraft.yaml)); it needs the H.264 engine in
+  `tools/engine/overlay/` from `packaging/build-engine.sh` (ADR-0020).
 - Owner builds only, with H.264 for Teams screen sharing (ADR-0017): `bash packaging/build-engine.sh` first. It
   lists the Ubuntu packages it needs if any are missing, and takes several hours; `build.sh` then picks it up for
   the .deb. Users never need any of this: the .deb depends on the system codec packages it uses.

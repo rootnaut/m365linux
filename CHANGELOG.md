@@ -9,6 +9,10 @@ All notable changes to M365 Linux. Download packages from
 - The app no longer asks at start whether to check for updates. Settings has a Check for updates button,
   and the daily check stays there to turn on.
 
+### Added
+- In the snap, you can share your screen in Teams. Turn on Cisco's OpenH264 video codec in Settings: the app
+  downloads it from Cisco and checks it, then uses it after a restart. Turning it off deletes it.
+
 ### Fixed
 - Teams calls and meetings have sound, microphone, camera and screen sharing again. Teams now takes a browser
   that keeps no permission answers for one that blocks the devices, so it listed none and never asked. The app

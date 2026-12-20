@@ -497,6 +497,20 @@ def parse_version(text: str) -> tuple[int, int, int] | None:
     return a, b, c
 
 
+def in_background[T](clock: ClockPort, work: Callable[[], T], done: Callable[[T], None]) -> None:
+    """Run ``work`` on its own thread so the window never waits; ``done(result)`` runs on the UI thread."""
+    box: list[T] = []
+    threading.Thread(target=lambda: box.append(work()), daemon=True).start()
+
+    def poll() -> None:
+        if box:
+            done(box[0])
+        else:
+            clock.schedule(0.1, poll)
+
+    clock.schedule(0.1, poll)
+
+
 class UpdateService:
     """Opt-in update notice (FR-F10-05a/b, 06). Never downloads or installs anything."""
 
@@ -547,14 +561,8 @@ class UpdateService:
     def check_manually(self, done: Callable[[str | None, bool], None]) -> None:
         """Settings' Check for updates button: one check, opted in or not. ``done(newer version or None, checked)``
         runs on the UI thread; a newer version also shows the usual notice."""
-        box: list[tuple[int, int, int] | None] = []
-        threading.Thread(target=lambda: box.append(self._latest()), daemon=True).start()  # the window never waits
 
-        def poll() -> None:
-            if not box:
-                self._clock.schedule(0.1, poll)
-                return
-            latest = box[0]
+        def checked(latest: tuple[int, int, int] | None) -> None:
             if latest is None or self._current is None:
                 done(None, False)
             elif latest > self._current:
@@ -563,7 +571,7 @@ class UpdateService:
             else:
                 done(None, True)
 
-        self._clock.schedule(0.1, poll)
+        in_background(self._clock, self._latest, checked)
 
     def _latest(self) -> tuple[int, int, int] | None:
         """The published version, or None when it cannot be read. Safe on any thread."""

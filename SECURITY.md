@@ -49,6 +49,9 @@ and so that nothing about you leaves your computer except your normal Microsoft 
 - The update check is **opt-in**: it runs once a day only if you turn it on in Settings, or when you press
   Check for updates there. It downloads a version number from this repository, nothing else, and nothing is
   installed automatically.
+- In the snap, screen sharing in Teams needs Cisco's OpenH264 video codec. It is downloaded from Cisco
+  (`ciscobinary.openh264.org`) only when you turn it on in Settings, checked against a pinned SHA-256, and
+  deleted when you turn it off.
 - Crash records stay on your computer. You are shown the full text and decide whether to report it.
 - The app's own log records only which website addresses were allowed or blocked: no page content, no
   tokens.

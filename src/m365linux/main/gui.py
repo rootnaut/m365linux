@@ -37,6 +37,7 @@ from m365linux.app.workspace import WorkspaceCoordinator
 from m365linux.boot import guard
 from m365linux.domain.msg import message
 from m365linux.domain.types import AppPaths, MessageKey, PermissionType, ServiceId, Settings
+from m365linux.infra import codec
 from m365linux.infra.audit import JsonlAudit
 from m365linux.infra.ext import DesktopBrowser
 from m365linux.infra.net import HttpsClient
@@ -286,6 +287,8 @@ def build(
         play=canberra_player(),
     )
     holder["n"] = notifier
+    if snap_confined():  # the .deb links the system's OpenH264; the snap downloads Cisco's when asked (ADR-0020)
+        window.codec = codec.OpenH264(net, clock, paths.codec_file)
     dialogs = Dialogs(window)
     authui = AuthUi(window, keys_off=lambda: bool(platform.snap_off(("u2f-devices",))))
 
@@ -378,8 +381,13 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     # MOD-BOOT removed any user value. GPU rasterization: Excel and Word draw on canvases, and CPU raster
     # made typing and scrolling lag. Chromium's driver blocklist still applies (bad drivers stay on CPU).
     # The Snap Store grants no engine sandbox: in the snap, snapd's confinement is the boundary (ADR-0019).
-    no_sandbox = " --no-sandbox" if snap_confined() else ""
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--enable-gpu-rasterization" + no_sandbox
+    snap = snap_confined()
+    flags = "--enable-gpu-rasterization" + (" --no-sandbox" if snap else "")
+    if snap and codec.ready(paths.codec_file):
+        os.environ[codec.ENV] = paths.codec_file  # the engine's loader opens Cisco's binary from here
+    elif snap:
+        flags += " --disable-features=WebRTC-H264WithOpenH264FFmpeg"  # no encoder: Teams must not pick H.264
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([sys.argv[0] if sys.argv else "m365linux"])  # user arguments never reach Qt
     app.setApplicationName("m365linux")

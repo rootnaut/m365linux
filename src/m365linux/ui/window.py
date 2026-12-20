@@ -62,7 +62,7 @@ from m365linux.domain.types import (
     UserMessage,
 )
 from m365linux.ui import icons
-from m365linux.ui.dialogs import PermissionsDialog, SettingsDialog, label, primary_button
+from m365linux.ui.dialogs import CodecSwitch, PermissionsDialog, SettingsDialog, label, primary_button
 from m365linux.ui.theme import ANIM_MS, LIGHT, Tokens, palette, stylesheet
 
 log = logging.getLogger(__name__)
@@ -345,6 +345,7 @@ class MainWindow(QMainWindow):
         self._autohide = False
         self._vm: SidebarModel | None = None
         self.on_scale_changed: Callable[[], None] | None = None  # set by MOD-MAIN on X11 only
+        self.codec: CodecSwitch | None = None  # set by MOD-MAIN in the snap only
         self._start_dpr = self.devicePixelRatioF()
         self.setWindowTitle(APP_NAME)  # not shown on screen, but used by the task switcher and screen readers
         self.setWindowIcon(icon)
@@ -668,7 +669,7 @@ class MainWindow(QMainWindow):
             self._cmd.apply_settings(ws_domain.settings_to_raw(new))
             self.set_tab_bar(new.tab_bar)
 
-        d = SettingsDialog(self, self._settings(), save, self._cmd.check_updates)
+        d = SettingsDialog(self, self._settings(), save, self._cmd.check_updates, self.codec)
         d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         d.open()
 

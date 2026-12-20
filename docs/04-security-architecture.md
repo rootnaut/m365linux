@@ -11,7 +11,7 @@
 3. **Fail closed.** An error, timeout or unknown case means deny, block or abort, plus an audit entry (03 §2.3).
 4. **Never weaken Microsoft's controls.** No bypass of Entra ID, Conditional Access, MFA or WebAuthn (D-014).
 5. **No tokens in our hands.** The engine profile holds the session; our code never reads, copies or stores tokens (D-003).
-6. **No tracking.** No telemetry, analytics or idle detection; network only for Microsoft content and the opt-in update check (D-024, NFR-PRIV-02).
+6. **No tracking.** No telemetry, analytics or idle detection; network only for Microsoft content, the opt-in update check and, in the snap, the opt-in OpenH264 download from Cisco (D-024, NFR-PRIV-02, ADR-0020).
 
 ## 2. Controls by layer
 

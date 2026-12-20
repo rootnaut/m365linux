@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("PySide6.QtWidgets")
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QLabel, QMessageBox, QPlainTextEdit, QWidget
 
 from m365linux.app.types import SidebarItem, SidebarModel
 from m365linux.domain.msg import message
@@ -442,6 +442,44 @@ class TestRedesign:
         dlg = [c for c in w.findChildren(SettingsDialog) if c is not d][-1]
         dlg.check.click()
         assert cmd.calls[-1][0] == "check_updates"
+
+    def test_settings_codec_switch_in_the_snap_only(self, qtbot):
+        from m365linux.domain.types import Settings
+        from m365linux.ui.dialogs import OPENH264_NOTICE, SettingsDialog
+
+        class Codec:
+            on, asked = False, []
+
+            def ready(self):
+                return self.on
+
+            def turn_on(self, done):
+                self.asked.append(done)
+
+            def turn_off(self):
+                self.on = False
+
+        w, _ = self.make(qtbot)
+        assert not hasattr(SettingsDialog(w, Settings(), lambda s: None, lambda done: None), "codec_button")
+        c = Codec()
+        d = SettingsDialog(w, Settings(), lambda s: None, lambda done: None, c)
+        assert OPENH264_NOTICE == "OpenH264 Video Codec provided by Cisco Systems, Inc."  # Cisco's exact text
+        assert any(lbl.text() == OPENH264_NOTICE for lbl in d.findChildren(QLabel))
+        assert d.codec_button.text() == "Turn on"
+        d.codec_button.click()
+        assert not d.codec_button.isEnabled() and d.codec_result.text() == "Downloading…"
+        c.asked[-1](False)
+        assert d.codec_button.text() == "Turn on" and d.codec_result.text() == "Couldn't download. Try again later."
+        d.codec_button.click()
+        c.on = True
+        c.asked[-1](True)
+        assert d.codec_button.text() == "Turn off" and d.codec_result.text() == "Restart the app to share your screen."
+        d.codec_button.click()
+        assert not c.on and d.codec_button.text() == "Turn on"
+        assert d.codec_result.text() == "Restart the app to stop using it."
+        d._show_codec_license()
+        terms = [t.toPlainText() for t in d.findChildren(QPlainTextEdit)]
+        assert any(OPENH264_NOTICE in t and "AVC/H.264 Patent Portfolio License Conditions" in t for t in terms)
 
     def test_dark_theme_switch(self, qtbot):
         from m365linux.ui.theme import DARK

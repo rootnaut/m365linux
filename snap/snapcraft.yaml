@@ -66,6 +66,7 @@ parts:
       - PYTHONPATH: ""
     build-packages:
       - python3-venv
+      - gcc # the OpenH264 loader
     stage-packages: # what the PyPI Qt WebEngine needs beyond the gnome extension
       - libxcb-cursor0
       - libxcb-icccm4
@@ -83,3 +84,14 @@ parts:
     override-pull: |
       craftctl default
       craftctl set version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+    override-build: |
+      craftctl default
+      # The H.264 engine (ADR-0017), built by packaging/build-engine.sh: its FFmpeg, Opus and WebP come from the
+      # gnome runtime. It links OpenH264, which the snap does not ship: a loader takes its place and opens Cisco's
+      # binary only after the user downloads it in Settings (ADR-0020). Teams shares a screen only in H.264.
+      E="$CRAFT_PART_SRC/tools/engine/overlay/PySide6"
+      [ -d "$E" ] || { echo "the snap needs the H.264 engine: run packaging/build-engine.sh first" >&2; exit 1; }
+      P="$CRAFT_PART_INSTALL/lib/python3.12/site-packages/PySide6"
+      cp -a "$E/." "$P/"
+      gcc -shared -fPIC -O2 -fvisibility=hidden -Wall -Werror -Wl,-soname,libopenh264.so.7 -Wl,-z,relro,-z,now \
+        -o "$P/Qt/lib/libopenh264.so.7" "$CRAFT_PART_SRC/packaging/openh264-loader.c"

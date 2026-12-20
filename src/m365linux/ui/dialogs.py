@@ -11,6 +11,8 @@ import contextlib
 import os
 from collections.abc import Callable
 from dataclasses import replace
+from importlib import resources
+from typing import Protocol
 
 import shiboken6
 from PySide6.QtCore import Qt
@@ -373,6 +375,17 @@ class PermissionsDialog(QDialog):
 
 
 # ---------------------------------------------------------------- settings (D-086; more in M6)
+OPENH264_NOTICE = "OpenH264 Video Codec provided by Cisco Systems, Inc."  # Cisco's wording, where it is turned on
+
+
+class CodecSwitch(Protocol):
+    """Cisco's OpenH264 in the snap (MOD-MAIN gives infra.codec.OpenH264)."""
+
+    def ready(self) -> bool: ...
+    def turn_on(self, done: Callable[[bool], None]) -> None: ...
+    def turn_off(self) -> None: ...
+
+
 class SettingsDialog(QDialog):
     def __init__(
         self,
@@ -380,11 +393,13 @@ class SettingsDialog(QDialog):
         current: Settings,
         on_save: Callable[[Settings], None],
         check_updates: Callable[[Callable[[str | None, bool], None]], None],
+        codec: CodecSwitch | None = None,
     ) -> None:
         super().__init__(parent)
         self._current = current
         self._on_save = on_save
         self._check_updates = check_updates
+        self._codec = codec
         self.setWindowTitle("Settings")
         self.setAccessibleName("Settings")
         self.setMinimumWidth(480)
@@ -438,6 +453,26 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
 
+        if codec is not None:  # the snap only: its engine needs Cisco's codec to share a screen (ADR-0020)
+            lay.addWidget(label("Screen sharing", bold=True))
+            row = QHBoxLayout()
+            row.addWidget(label(OPENH264_NOTICE, wrap=False))
+            terms = QPushButton("License")
+            terms.setFlat(True)
+            terms.clicked.connect(self._show_codec_license)
+            row.addWidget(terms)
+            row.addStretch(1)
+            lay.addLayout(row)
+            row = QHBoxLayout()
+            self.codec_button = QPushButton()
+            self.codec_button.clicked.connect(self._toggle_codec)
+            self.codec_result = label("", wrap=False)
+            row.addWidget(self.codec_button)
+            row.addWidget(self.codec_result)
+            row.addStretch(1)
+            lay.addLayout(row)
+            self._show_codec(codec.ready(), "" if codec.ready() else "Teams needs it to share your screen.")
+
         bb = QDialogButtonBox()
         save = bb.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
         save.setProperty("role", "primary")
@@ -467,6 +502,42 @@ class SettingsDialog(QDialog):
         self.check.setEnabled(False)
         self.check_result.setText("Checking…")
         self._check_updates(self._checked)
+
+    def _show_codec(self, on: bool, text: str) -> None:
+        self.codec_button.setEnabled(True)
+        self.codec_button.setText("Turn off" if on else "Turn on")
+        self.codec_result.setText(text)
+
+    def _toggle_codec(self) -> None:
+        if self._codec is None:
+            return
+        if self._codec.ready():
+            self._codec.turn_off()
+            self._show_codec(False, "Restart the app to stop using it.")
+            return
+        self.codec_button.setEnabled(False)
+        self.codec_result.setText("Downloading…")
+        self._codec.turn_on(self._codec_done)
+
+    def _codec_done(self, ok: bool) -> None:
+        if shiboken6.isValid(self.codec_result):  # the dialog may have closed meanwhile
+            done = "Restart the app to share your screen." if ok else "Couldn't download. Try again later."
+            self._show_codec(ok, done)
+
+    def _show_codec_license(self) -> None:
+        d = QDialog(self)
+        d.setWindowTitle("OpenH264 license")
+        d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        d.resize(640, 480)
+        lay = QVBoxLayout(d)
+        terms = resources.files("m365linux.ui").joinpath("assets/openh264-license.txt").read_text("utf-8")
+        text = QPlainTextEdit(terms)
+        text.setReadOnly(True)
+        lay.addWidget(text)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(d.reject)
+        lay.addWidget(bb)
+        d.open()
 
     def _checked(self, newer: str | None, ok: bool) -> None:
         if not shiboken6.isValid(self.check_result):

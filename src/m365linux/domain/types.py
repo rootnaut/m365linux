@@ -508,6 +508,7 @@ class AppPaths:
     wipe_marker: str
     lock_file: str
     link_socket: str  # a second launch hands a Teams link to the running app here (D-101)
+    codec_file: str  # Cisco's OpenH264, downloaded only when turned on in the snap (ADR-0020)
 
 
 @dataclass(frozen=True, slots=True)

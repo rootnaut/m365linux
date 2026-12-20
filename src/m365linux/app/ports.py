@@ -179,6 +179,7 @@ class NetError(Exception):
 
 class NetPort(Protocol):  # P-11
     def get_text(self, url: str, max_bytes: int, timeout_s: float) -> str: ...
+    def get_bytes(self, url: str, max_bytes: int, timeout_s: float) -> bytes: ...
 
 
 class ReportPort(Protocol):  # P-12

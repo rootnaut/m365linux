@@ -23,3 +23,4 @@
 | [ADR-0017](ADR-0017-h264-engine-for-teams-screen-sharing.md) | Rebuild Qt WebEngine with H.264 so Teams screen sharing works | Accepted (owner's own builds) |
 | [ADR-0018](ADR-0018-download-links-through-a-hidden-sign-in-page.md) | Download links from the right-click menu through a hidden sign-in page | Accepted |
 | [ADR-0019](ADR-0019-snap-without-engine-sandbox.md) | The snap runs the engine without its own sandbox; snapd's confinement is the boundary | Accepted |
+| [ADR-0020](ADR-0020-snap-downloads-ciscos-openh264.md) | The snap shares screens with Cisco's OpenH264, downloaded when the user turns it on | Accepted |
