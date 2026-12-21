@@ -19,6 +19,8 @@ All notable changes to M365 Linux. Download packages from
   still decides when Teams opens a device: your remembered answer, or its question.
 - In the snap, calls have sound and a microphone: the app no longer drops the sound-server address that the
   snap gives it, so the browser engine found no speaker or microphone at all.
+- In the snap, the dock icon shows Teams' unread number, and each new mail while you're away adds 1 to
+  it until you come back. The snap can't put the Outlook picture on the dock icon as the .deb does.
 - Excel workbooks of your organisation no longer stall while loading: the Microsoft 365 sign-in frame and
   Office's add-in frame inside them are allowed.
 

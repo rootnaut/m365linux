@@ -152,37 +152,48 @@ class LauncherBadge:
     while the app is in the background also marks it urgent, which makes the dock wiggle the icon. The
     dock drops the badge by itself when the app exits [Verified 2026-12-01 on Ubuntu Dock]."""
 
-    _PATH = "/com/canonical/unity/launcherentry/m365linux"
-    _URI = "application://m365linux.desktop"
-
-    def __init__(self, is_active: Callable[[], bool]) -> None:
+    def __init__(self, is_active: Callable[[], bool], snap: bool = False) -> None:
+        # The dock finds the app by its desktop entry, which snapd names <snap>_<app>.desktop, and the snap's unity7
+        # rules let it send this signal on numbered paths only (libunity's style) [Verified 2026-12-21, snapd 2.78].
+        # shortcut: assumes the snap's own instance name, upgrade if parallel installs (m365linux_x) matter.
+        self._path = "/com/canonical/unity/launcherentry/" + ("365" if snap else "m365linux")
+        self._uri = "application://" + ("m365linux_m365linux.desktop" if snap else "m365linux.desktop")
+        self._count_mail = snap  # the snap's dock can't show the Outlook glyph (DockIcon): mail adds to the number
         self._is_active = is_active
         self._counts: dict[ServiceId, int] = {}
+        self._mail = 0
         self._sent: tuple[int, bool] | None = None
 
     def on_title(self, service: ServiceId, title: str) -> None:
-        before = sum(self._counts.values())
+        before = self._total()
         self._counts[service] = unread_count(title)
-        total = sum(self._counts.values())
+        total = self._total()
         urgent = total > before or (self._sent is not None and self._sent[1])  # once set, kept until on_active
         self._send(total, urgent and not self._is_active())
 
-    def alert(self) -> None:
-        """A notification arrived: wiggle until the user comes back (Outlook puts no count in its title)."""
+    def alert(self, service: ServiceId | None = None) -> None:
+        """A notification arrived: wiggle until the user comes back (Outlook puts no count in its title). In the
+        snap, each mail also adds 1 to the number until then (owner's choice, 2026-12-21)."""
         if not self._is_active():
-            self._send(sum(self._counts.values()), True)
+            if self._count_mail and service is ServiceId.OUTLOOK:
+                self._mail += 1
+            self._send(self._total(), True)
 
     def on_active(self) -> None:
-        """The user came back: stop the wiggle, keep the number."""
+        """The user came back: stop the wiggle, keep Teams' number; the mail counted meanwhile has been seen."""
+        self._mail = 0
         if self._sent is not None and self._sent[1]:
-            self._send(self._sent[0], False)
+            self._send(self._total(), False)
+
+    def _total(self) -> int:
+        return sum(self._counts.values()) + self._mail
 
     def _send(self, total: int, urgent: bool) -> None:
         if self._sent == (total, urgent):
             return
         self._sent = (total, urgent)
-        m = QDBusMessage.createSignal(self._PATH, "com.canonical.Unity.LauncherEntry", "Update")
-        m.setArguments([self._URI, {"count": total, "count-visible": total > 0, "urgent": urgent}])
+        m = QDBusMessage.createSignal(self._path, "com.canonical.Unity.LauncherEntry", "Update")
+        m.setArguments([self._uri, {"count": total, "count-visible": total > 0, "urgent": urgent}])
         if not QDBusConnection.sessionBus().send(m):
             log.info("dock badge not sent (no session bus)")
 

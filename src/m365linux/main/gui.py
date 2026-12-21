@@ -287,7 +287,8 @@ def build(
         play=canberra_player(),
     )
     holder["n"] = notifier
-    if snap_confined():  # the .deb links the system's OpenH264; the snap downloads Cisco's when asked (ADR-0020)
+    snap = snap_confined()
+    if snap:  # the .deb links the system's OpenH264; the snap downloads Cisco's when asked (ADR-0020)
         window.codec = codec.OpenH264(net, clock, paths.codec_file)
     dialogs = Dialogs(window)
     authui = AuthUi(window, keys_off=lambda: bool(platform.snap_off(("u2f-devices",))))
@@ -318,15 +319,15 @@ def build(
     engine.media_picker = dialogs.pick_screen
     engine.on_page_closing = window.detach_page
     active = Qt.ApplicationState.ApplicationActive
-    badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active)
+    badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active, snap)
     engine.on_title = badge.on_title
     dock = DockIcon(lambda s, size: icons.alert_image(s, size, dot=0.45))  # smaller than the tray's: the dock is big
 
     def alerted(s: ServiceId) -> None:  # tray blinks the glyph, the dock wiggles, until the user is back
         window.attention(s)
-        badge.alert()
+        badge.alert(s)
         # Owner's rule: Teams shows its unread number at the dock icon's top right (the badge above), mail the
-        # Outlook glyph at its bottom right.
+        # Outlook glyph at its bottom right; in the snap, which can't change the icon, mail adds to the number.
         if s is ServiceId.OUTLOOK and QGuiApplication.applicationState() != active:
             dock.show(s)
 

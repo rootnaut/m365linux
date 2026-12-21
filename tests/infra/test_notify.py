@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 pytest.importorskip("PySide6.QtWidgets")
@@ -149,9 +151,9 @@ def test_unread_count(title, n):
 
 
 class Recording(LauncherBadge):
-    def __init__(self):
+    def __init__(self, snap=False):
         self.active = False
-        super().__init__(lambda: self.active)
+        super().__init__(lambda: self.active, snap)
         self.calls: list[tuple[int, bool]] = []
 
     def _send(self, total, urgent):  # no D-Bus in tests
@@ -179,12 +181,32 @@ def test_no_wiggle_while_app_is_in_front_and_closed_page_clears():
 
 def test_outlook_notification_wiggles_without_a_title_count_until_user_returns():
     b = Recording()
-    b.alert()
+    b.alert(ServiceId.OUTLOOK)  # the .deb shows the Outlook glyph instead (DockIcon): no number for mail
     b.on_title(ServiceId.TEAMS, "Chat | Microsoft Teams")  # a title with no count must not stop it
     b.on_active()
     b.active = True
     b.alert()  # app in front: no wiggle
     assert b.calls == [(0, True), (0, False)]
+
+
+def test_snap_counts_mail_received_while_away_until_the_user_returns():
+    b = Recording(snap=True)
+    b.on_title(ServiceId.TEAMS, "(2) Chat | Microsoft Teams")
+    b.alert(ServiceId.OUTLOOK)
+    b.alert(ServiceId.TEAMS)  # a chat: Teams' own title count already has it
+    b.alert(ServiceId.OUTLOOK)
+    b.on_title(ServiceId.OUTLOOK, "Mail - Outlook")  # no count in Outlook's title: the mail stays counted
+    b.on_active()
+    b.active = True
+    b.alert(ServiceId.OUTLOOK)  # read in front: not counted
+    assert b.calls == [(2, True), (3, True), (4, True), (2, False)]
+
+
+def test_badge_names_the_snaps_own_desktop_entry_on_a_path_its_rules_allow():
+    deb, snap = LauncherBadge(lambda: False), LauncherBadge(lambda: False, snap=True)
+    assert (deb._path, deb._uri) == ("/com/canonical/unity/launcherentry/m365linux", "application://m365linux.desktop")
+    assert snap._uri == "application://m365linux_m365linux.desktop"  # snapd's name for snap/gui/m365linux.desktop
+    assert re.fullmatch(r"/com/canonical/unity/launcherentry/[0-9][^/]*", snap._path)  # unity7: launcherentry/[0-9]*
 
 
 # ---------------------------------------------------------------- dock icon (GNOME, installed packages)
