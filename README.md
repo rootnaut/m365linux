@@ -21,6 +21,8 @@ accounts, and everything outside Microsoft 365 goes to your own browser or is bl
 - **Sandboxed engine.** The Chromium renderer sandbox (namespaces + seccomp) is verified at every start. The snap
   is the exception: there the snap's confinement takes its place ([SECURITY.md](SECURITY.md)).
 - **Fits the desktop.** Tray icon, notifications, Teams meeting links (`msteams:`) and light/dark theme.
+- **Keyboard shortcuts.** Ctrl+1 to Ctrl+7 open the app tabs in order, Alt+Left goes back, F5 reloads,
+  Ctrl+, opens Settings, F10 shows the tab bar when it hides itself, and Ctrl+Q quits.
 
 ## Installation
 
@@ -53,8 +55,9 @@ Download the package for your distribution from
 > there, and the app does not run without it.
 
 > [!NOTE]
-> The snap starts with camera, microphone and security keys turned off. Turn them on in
-> **Settings › Apps › M365 Linux**, then restart the app. On desktops without that page, run
+> The snap starts with camera, microphone and security keys turned off. In **Settings › Apps › M365 Linux**,
+> turn on **Use your camera**, **Record audio** and **Read/write access to U2F devices exposed**, then restart
+> the app. On desktops without that page, run
 > `sudo snap connect m365linux:camera`, `sudo snap connect m365linux:audio-record` and
 > `sudo snap connect m365linux:u2f-devices`.
 

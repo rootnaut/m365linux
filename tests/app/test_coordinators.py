@@ -206,7 +206,9 @@ class TestWorkspace:
         # The snap sees no camera or microphone while they are off, so Teams never asks for one (ADR-0019).
         w, teams = self.snap_signed_in()
         assert [m.title for m in w.view.messages] == ["Allow access to your camera and microphone"]
-        assert "Settings › Apps › M365 Linux" in w.view.messages[0].action
+        assert w.view.messages[0].action == (
+            "In Settings › Apps › M365 Linux, turn on “Use your camera” and “Record audio”, then restart the app."
+        )  # the switches' own labels there
         assert w.store.saved_profile[-1].snap_notice_shown
         w.commit(teams, "https://login.microsoftonline.com/common/oauth2/v2.0/authorize")  # signed in again
         w.commit(teams, TEAMS)

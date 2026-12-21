@@ -197,13 +197,19 @@ _T: dict[MessageKey, tuple[str, str, str, str, str | None]] = {
         "Allow access to your $devices",
         "Access is turned off.",
         "Snap apps need your permission first.",
-        "Turn it on in Settings › Apps › M365 Linux, then restart the app.",
+        "In Settings › Apps › M365 Linux, turn on $switches, then restart the app.",
         "snap",
     ),
 }
 
-# The snap's plugs the store does not connect by itself (ADR-0019), by the name people know them by.
+# The snap's plugs the store does not connect by itself (ADR-0019), by the name people know them by, and by the label
+# of their switch in GNOME Settings › Apps (snapd-glib's snapd_interface_make_label) [Verified 2026-12-21, GNOME 46].
 SNAP_ACCESS = {"camera": "camera", "audio-record": "microphone", "u2f-devices": "security keys"}
+SNAP_SWITCH = {
+    "camera": "Use your camera",
+    "audio-record": "Record audio",
+    "u2f-devices": "Read/write access to U2F devices exposed",
+}
 
 
 def snap_command(plugs: Sequence[str]) -> str:
@@ -211,7 +217,11 @@ def snap_command(plugs: Sequence[str]) -> str:
 
 
 def snap_access_message(plugs: Sequence[str]) -> UserMessage:
-    return message(MessageKey.SNAP_ACCESS_OFF, devices=" and ".join(SNAP_ACCESS[p] for p in plugs))
+    return message(
+        MessageKey.SNAP_ACCESS_OFF,
+        devices=" and ".join(SNAP_ACCESS[p] for p in plugs),
+        switches=" and ".join(f"“{SNAP_SWITCH[p]}”" for p in plugs),
+    )
 
 
 def message(key: MessageKey, **params: str) -> UserMessage:

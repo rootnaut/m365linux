@@ -191,7 +191,7 @@ class RevealStrip(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setFixedHeight(5)
         self.setAccessibleName("Show app tabs")
-        self.setToolTip("Show app tabs (F10)")
+        self.setToolTip("Show app tabs")  # shortcuts are listed in the README, not on hover (owner, 2026-12-21)
         self._on_enter = on_enter
 
     def enterEvent(self, e: QEnterEvent) -> None:
@@ -371,10 +371,10 @@ class MainWindow(QMainWindow):
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._buttons: list[tuple[ServiceId, QToolButton]] = []
-        self._back_btn = _icon_button("back", "Go back in the current app", "Back (Alt+Left)")
-        self._reload_btn = _icon_button("reload", "Reload the current app", "Reload (F5)")
+        self._back_btn = _icon_button("back", "Go back in the current app", "Back")
+        self._reload_btn = _icon_button("reload", "Reload the current app", "Reload")
         self._perms = _icon_button("shield", "Manage remembered permissions", "Permissions")
-        self._settings_btn = _icon_button("sliders", "Open settings", "Settings (Ctrl+,)")
+        self._settings_btn = _icon_button("sliders", "Open settings", "Settings")
         self._signout = _icon_button("logout", "Sign out and delete local data", "Sign out")
         self._reload_btn.clicked.connect(self._reload)
         self._back_btn.clicked.connect(self._back)
@@ -624,7 +624,7 @@ class MainWindow(QMainWindow):
             b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
             state = ", offline" if item.offline else "" if item.enabled else ", needs your organisation first"
             b.setAccessibleName(f"{item.name}{state} (Ctrl+{i + 1})")
-            b.setToolTip(f"{item.name}{state} — Ctrl+{i + 1}")
+            b.setToolTip(f"{item.name}{state}" if state else "")  # the name is on the tab; shortcuts in the README
             b.clicked.connect(lambda _c=False, s=item.service: self._cmd.select_service(s))
             self._group.addButton(b)
             self.topbar.tabs.addWidget(b)

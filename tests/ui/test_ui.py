@@ -658,7 +658,7 @@ class TestSecurityKeyDialog:
         AuthUi(parent).handle(2, FakeAuthRequest(St.NotStarted))
         hinted, plain = (d._text.text() for d in parent.findChildren(SecurityKeyDialog))
         assert hinted.startswith("Allow access to your security keys\n") and "Insert" not in hinted
-        assert "Settings › Apps › M365 Linux" in hinted
+        assert "Settings › Apps › M365 Linux, turn on “Read/write access to U2F devices exposed”" in hinted
         assert plain == "Insert your security key."
 
 

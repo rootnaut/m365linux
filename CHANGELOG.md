@@ -6,6 +6,9 @@ All notable changes to M365 Linux. Download packages from
 ## 1.1.2
 
 ### Changed
+- Hovering an app tab or a button no longer shows its keyboard shortcut. The README lists them.
+- When the snap needs your camera, microphone or security keys, the message names the switch to turn on in
+  Settings › Apps, exactly as it appears there.
 - The app no longer asks at start whether to check for updates. Settings has a Check for updates button,
   and the daily check stays there to turn on.
 
