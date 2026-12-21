@@ -2,6 +2,7 @@ name: m365linux
 title: M365 Linux
 base: core24
 adopt-info: m365linux
+icon: snap/gui/m365linux.png # the store page and 'snap info'; the dock uses the desktop entry's
 summary: Unofficial Microsoft 365 desktop application for Linux
 description: |
   M365 Linux brings Microsoft Teams, Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint
