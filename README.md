@@ -4,6 +4,11 @@
 
 <h1 align="center">M365 Linux</h1>
 <p align="center"><em>Microsoft 365 on Linux, in one locked-down window</em></p>
+<p align="center">
+  <a href="https://snapcraft.io/m365linux">
+    <img src="https://snapcraft.io/en/dark/install.svg" alt="Get it from the Snap Store" height="56">
+  </a>
+</p>
 
 M365 Linux is an unofficial desktop client for Microsoft 365. It is not a browser with a bookmark bar: Teams,
 Outlook, Word, Excel, PowerPoint, OneDrive and SharePoint run as tabs in one window, behind a gatekeeper that
