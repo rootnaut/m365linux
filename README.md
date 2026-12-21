@@ -28,8 +28,13 @@ accounts, and everything outside Microsoft 365 goes to your own browser or is bl
 
 ### Package repositories
 
-Coming soon: the Snap Store / Ubuntu App Center, the AUR, and Debian/RPM repositories, so the app updates
-together with your system.
+**Snap Store** (also in the Ubuntu App Center as M365 Linux): updates arrive by themselves.
+
+```sh
+sudo snap install m365linux
+```
+
+Coming soon: the AUR and Debian/RPM repositories.
 
 ### Manual download
 
