@@ -44,9 +44,9 @@ Download the package for your distribution from
 
 | Distribution | File | Install |
 |---|---|---|
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `m365linux_<version>-1_amd64.deb` | `sudo apt install ./m365linux_<version>-1_amd64.deb` |
-| Fedora | `m365linux-<version>-1.x86_64.rpm` | `sudo dnf install ./m365linux-<version>-1.x86_64.rpm` |
-| Arch, Manjaro, EndeavourOS | `m365linux-<version>-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./m365linux-<version>-1-x86_64.pkg.tar.zst` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `m365linux_<version>_amd64.deb` | `sudo apt install ./m365linux_<version>_amd64.deb` |
+| Fedora | `m365linux-<version>.x86_64.rpm` | `sudo dnf install ./m365linux-<version>.x86_64.rpm` |
+| Arch, Manjaro, EndeavourOS | `m365linux-<version>-x86_64.pkg.tar.zst` | `sudo pacman -U ./m365linux-<version>-x86_64.pkg.tar.zst` |
 | Ubuntu (snap) | `m365linux_<version>_amd64.snap` | `sudo snap install --dangerous ./m365linux_<version>_amd64.snap` |
 | Any other distribution (AppImage) | `m365linux-<version>-x86_64.AppImage` | `chmod +x m365linux-<version>-x86_64.AppImage`, then run it |
 | Any other distribution (archive) | `m365linux-<version>-linux-x86_64.tar.gz` | unpack, then run `./m365linux-<version>/m365linux` |

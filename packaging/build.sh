@@ -56,8 +56,11 @@ rm -f "$DIST/"m365linux*"$VERSION"*
 # H.264 engine (ADR-0017): packaging/build-engine.sh leaves a Qt WebEngine that uses this system's FFmpeg and
 # OpenH264. Only the .deb gets it, depending on exactly those libraries; the other formats keep the wheel's engine.
 OVERLAY="$TOOLS/engine/overlay/PySide6"
+# File names carry the plain version; the packages keep their revision 1 inside, as nfpm sets it.
+target() { case $1 in deb) echo "m365linux_${VERSION}_amd64.deb" ;; rpm) echo "m365linux-$VERSION.x86_64.rpm" ;;
+    archlinux) echo "m365linux-$VERSION-x86_64.pkg.tar.zst" ;; esac; }
 for fmt in rpm archlinux $([ -d "$OVERLAY" ] || echo deb); do
-    (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f packaging/nfpm.yaml -p "$fmt" -t "$DIST/")
+    (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f packaging/nfpm.yaml -p "$fmt" -t "$DIST/$(target "$fmt")")
 done
 # AppImage: the same tree; the launcher doubles as AppRun. No AppArmor profile can match its changing mount
 # path, so on Ubuntu 23.10+ the sandbox cannot start from it: the deb or snap is the package for Ubuntu.
@@ -79,7 +82,7 @@ if [ -d "$OVERLAY" ]; then
     [ -n "$deps" ] || { echo "no codec libraries found in the H.264 engine" >&2; exit 1; }
     grep -q 'libdbus-1-3]' "$ROOT/packaging/nfpm.yaml" || { echo "nfpm.yaml deb depends changed: update build.sh" >&2; exit 1; }
     sed "s/libdbus-1-3]/libdbus-1-3, $deps]/" "$ROOT/packaging/nfpm.yaml" > "$ROOT/build/nfpm-h264.yaml"
-    (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f build/nfpm-h264.yaml -p deb -t "$DIST/")
+    (cd "$ROOT" && VERSION="$VERSION" "$TOOLS/nfpm" package -f build/nfpm-h264.yaml -p deb -t "$DIST/$(target deb)")
     echo "    depends on: $deps"
 fi
 (cd "$DIST" && sha256sum m365linux*"$VERSION"* > "SHA256SUMS-$VERSION")

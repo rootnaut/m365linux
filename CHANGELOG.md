@@ -11,6 +11,8 @@ All notable changes to M365 Linux. Download packages from
   Settings › Apps, exactly as it appears there.
 - The app no longer asks at start whether to check for updates. Settings has a Check for updates button,
   and the daily check stays there to turn on.
+- Package files are named with the plain version, e.g. `m365linux_1.1.2_amd64.deb` instead of
+  `m365linux_1.1.2-1_amd64.deb`.
 
 ### Added
 - In the snap, you can share your screen in Teams. Turn on Cisco's OpenH264 video codec in Settings: the app
