@@ -66,13 +66,13 @@ and so that nothing about you leaves your computer except your normal Microsoft 
 **Most security problems: open a public issue.** Examples: a Microsoft page that should open in the app
 but goes to your browser (or the other way round), a permission you think the app should not grant, a
 missing warning. Use the **Bug report** on the
-[Issues](https://github.com/sysn00b/m365linux/issues) page and include the output of
+[Issues](https://github.com/rootnaut/m365linux/issues) page and include the output of
 `m365linux --check`.
 
 **A vulnerability that could be used against people before a fix exists**, for example a way for a web
 page to escape the sandbox, run code, read your session or get around the gatekeeper: please report it
 **privately** through
-[GitHub's private vulnerability reporting](https://github.com/sysn00b/m365linux/security/advisories/new).
+[GitHub's private vulnerability reporting](https://github.com/rootnaut/m365linux/security/advisories/new).
 Posting it publicly would show attackers how to use it while every user is still unprotected. You get
 an answer within 7 days; once the fix is released the report is published, and you are credited unless
 you prefer otherwise.

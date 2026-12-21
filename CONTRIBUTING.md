@@ -11,7 +11,7 @@ Every distribution, desktop and organisation behaves a little differently, and t
 tested on a few of them. Testing a release is the most useful thing you can do:
 
 1. Install the package for your distribution from the
-   [latest release](https://github.com/sysn00b/m365linux/releases/latest) (see the
+   [latest release](https://github.com/rootnaut/m365linux/releases/latest) (see the
    [README](README.md#installation)).
 2. Run `m365linux --check` and keep the output: it shows whether the sandbox, screen sharing and
    security keys work on your system.
@@ -22,19 +22,19 @@ tested on a few of them. Testing a release is the most useful thing you can do:
    - Word, Excel and PowerPoint: open and edit a file
    - close the window (it stays in the tray), start the app again, sign out and in
 4. Tell us how it went: a short note in
-   [Discussions › Testing](https://github.com/sysn00b/m365linux/discussions) ("Fedora 43, GNOME,
+   [Discussions › Testing](https://github.com/rootnaut/m365linux/discussions) ("Fedora 43, GNOME,
    work account: all fine except …") is very welcome, even when everything works. Anything broken
    becomes an issue (below).
 
 ### Ask, suggest, share: Discussions
 
-Use [GitHub Discussions](https://github.com/sysn00b/m365linux/discussions) for questions ("how do
+Use [GitHub Discussions](https://github.com/rootnaut/m365linux/discussions) for questions ("how do
 I…?"), ideas for new features, and test reports. Open the **Discussions** tab, choose **New discussion**,
 pick a category (Q&A, Ideas, Testing) and write your post.
 
 ### Report a bug: Issues
 
-Open the [Issues](https://github.com/sysn00b/m365linux/issues) tab and choose **New issue**. A good
+Open the [Issues](https://github.com/rootnaut/m365linux/issues) tab and choose **New issue**. A good
 report has:
 
 - what you did, what you expected, and what happened instead;

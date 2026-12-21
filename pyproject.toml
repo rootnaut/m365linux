@@ -4,7 +4,7 @@ version = "1.1.2"
 description = "Unofficial Microsoft 365 desktop application for Linux"
 readme = "README.md"
 license = "GPL-3.0-or-later"
-authors = [{ name = "sysn00b" }]
+authors = [{ name = "rootnaut" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "PySide6==6.12.0",  # ADR-0005 / ADR-0015: pinned, newest Qt minor

@@ -44,7 +44,7 @@ Coming soon: the AUR and Debian/RPM repositories.
 ### Manual download
 
 Download the package for your distribution from
-[GitHub Releases](https://github.com/sysn00b/m365linux/releases/latest): available as **deb**, **rpm**,
+[GitHub Releases](https://github.com/rootnaut/m365linux/releases/latest): available as **deb**, **rpm**,
 **Arch pkg.tar.zst**, **AppImage**, **snap** and **tar.gz**.
 
 | Distribution | File | Install |
@@ -95,8 +95,8 @@ m365linux --trace   # diagnostics for bug reports: shows what was allowed/blocke
 ## Contributing
 
 Help is welcome, with or without code: test the app on your distribution, ask and share in
-[Discussions](https://github.com/sysn00b/m365linux/discussions), report bugs in
-[Issues](https://github.com/sysn00b/m365linux/issues). How to do each, plus running from source,
+[Discussions](https://github.com/rootnaut/m365linux/discussions), report bugs in
+[Issues](https://github.com/rootnaut/m365linux/issues). How to do each, plus running from source,
 tests and building the packages: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
 
 ## Architecture
@@ -112,7 +112,7 @@ tests and building the packages: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [
 ## Support the project
 
 M365Linux is free and open source. If it helps you, you can support its development through
-**[GitHub Sponsors](https://github.com/sponsors/sysn00b)**. GitHub takes no fee on sponsorships from
+**[GitHub Sponsors](https://github.com/sponsors/rootnaut)**. GitHub takes no fee on sponsorships from
 personal accounts, so your support goes to the developer.
 
 ## License

@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to M365 Linux. Download packages from
-[GitHub Releases](https://github.com/sysn00b/m365linux/releases).
+[GitHub Releases](https://github.com/rootnaut/m365linux/releases).
 
 ## 1.1.2
 

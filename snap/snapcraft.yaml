@@ -27,10 +27,10 @@ description: |
 grade: stable
 confinement: strict
 license: GPL-3.0-or-later
-contact: https://github.com/sysn00b/m365linux/issues
-issues: https://github.com/sysn00b/m365linux/issues
-source-code: https://github.com/sysn00b/m365linux
-website: https://github.com/sysn00b/m365linux
+contact: https://github.com/rootnaut/m365linux/issues
+issues: https://github.com/rootnaut/m365linux/issues
+source-code: https://github.com/rootnaut/m365linux
+website: https://github.com/rootnaut/m365linux
 
 platforms:
   amd64: # PySide6 6.12 wheels exist for x86_64 and aarch64; add arm64 once tested

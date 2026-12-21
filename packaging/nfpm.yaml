@@ -6,9 +6,9 @@ version: ${VERSION}
 release: 1
 section: net
 priority: optional
-maintainer: sysn00b <sysnoob@protonmail.com>
-vendor: sysn00b
-homepage: https://github.com/sysn00b/m365linux
+maintainer: rootnaut <sysnoob@protonmail.com>
+vendor: rootnaut
+homepage: https://github.com/rootnaut/m365linux
 license: GPL-3.0-or-later
 description: |-
   Unofficial Microsoft 365 desktop application for Linux
@@ -60,4 +60,4 @@ rpm:
 deb:
   compression: zstd
 archlinux:
-  packager: sysn00b <sysnoob@protonmail.com>
+  packager: rootnaut <sysnoob@protonmail.com>
