@@ -153,11 +153,13 @@ class LauncherBadge:
     dock drops the badge by itself when the app exits [Verified 2026-12-01 on Ubuntu Dock]."""
 
     def __init__(self, is_active: Callable[[], bool], snap: bool = False) -> None:
-        # The dock finds the app by its desktop entry, which snapd names <snap>_<app>.desktop, and the snap's unity7
-        # rules let it send this signal on numbered paths only (libunity's style) [Verified 2026-12-21, snapd 2.78].
-        # shortcut: assumes the snap's own instance name, upgrade if parallel installs (m365linux_x) matter.
+        # The dock finds the app by its desktop entry: snapd names the snap's <snap>_<app>.desktop, but with the .deb
+        # installed too, GNOME files the snap's window under the .deb's entry (both say StartupWMClass=m365linux), so
+        # the snap names both. Its unity7 rules allow this signal on numbered paths only [Verified 2026-12-21 on the
+        # owner's dock, snapd 2.78]. shortcut: assumes the snap's own instance name; upgrade if parallel installs do.
+        deb = "application://m365linux.desktop"
         self._path = "/com/canonical/unity/launcherentry/" + ("365" if snap else "m365linux")
-        self._uri = "application://" + ("m365linux_m365linux.desktop" if snap else "m365linux.desktop")
+        self._uris = ("application://m365linux_m365linux.desktop", deb) if snap else (deb,)
         self._count_mail = snap  # the snap's dock can't show the Outlook glyph (DockIcon): mail adds to the number
         self._is_active = is_active
         self._counts: dict[ServiceId, int] = {}
@@ -192,10 +194,12 @@ class LauncherBadge:
         if self._sent == (total, urgent):
             return
         self._sent = (total, urgent)
-        m = QDBusMessage.createSignal(self._path, "com.canonical.Unity.LauncherEntry", "Update")
-        m.setArguments([self._uri, {"count": total, "count-visible": total > 0, "urgent": urgent}])
-        if not QDBusConnection.sessionBus().send(m):
-            log.info("dock badge not sent (no session bus)")
+        for uri in self._uris:
+            m = QDBusMessage.createSignal(self._path, "com.canonical.Unity.LauncherEntry", "Update")
+            m.setArguments([uri, {"count": total, "count-visible": total > 0, "urgent": urgent}])
+            if not QDBusConnection.sessionBus().send(m):
+                log.info("dock badge not sent (no session bus)")
+                return
 
 
 def _text(text: str, limit: int) -> str:

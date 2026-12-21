@@ -204,8 +204,10 @@ def test_snap_counts_mail_received_while_away_until_the_user_returns():
 
 def test_badge_names_the_snaps_own_desktop_entry_on_a_path_its_rules_allow():
     deb, snap = LauncherBadge(lambda: False), LauncherBadge(lambda: False, snap=True)
-    assert (deb._path, deb._uri) == ("/com/canonical/unity/launcherentry/m365linux", "application://m365linux.desktop")
-    assert snap._uri == "application://m365linux_m365linux.desktop"  # snapd's name for snap/gui/m365linux.desktop
+    assert deb._uris == ("application://m365linux.desktop",)
+    assert deb._path == "/com/canonical/unity/launcherentry/m365linux"
+    # snapd's name for snap/gui/m365linux.desktop, and the .deb's: GNOME's choice for the window when both are installed
+    assert snap._uris == ("application://m365linux_m365linux.desktop", "application://m365linux.desktop")
     assert re.fullmatch(r"/com/canonical/unity/launcherentry/[0-9][^/]*", snap._path)  # unity7: launcherentry/[0-9]*
 
 
