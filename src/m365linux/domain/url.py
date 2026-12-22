@@ -307,6 +307,33 @@ def document_service(url: NormalizedUrl, org: OrgHosts | None) -> ServiceId | No
     return None
 
 
+_OFFICE_SCHEMES = {"ms-word": ServiceId.WORD, "ms-excel": ServiceId.EXCEL, "ms-powerpoint": ServiceId.POWERPOINT}
+
+
+def office_protocol_target(raw: str) -> NormalizedUrl | None:
+    """The file in an Office "Open in Desktop App" link (``ms-excel:ofe|…|u|<file address>``), or None."""
+    scheme, colon, rest = raw.partition(":")
+    if not colon or scheme.casefold() not in _OFFICE_SCHEMES:
+        return None
+    rest = re.sub("%7c", "|", rest, flags=re.IGNORECASE)  # the engine reports the separators encoded
+    _, found, address = rest.rpartition("|u|")
+    address = address.partition("|")[0]
+    if not found or not address:
+        return None
+    try:  # re-encode, as for Safe Links: a file name with spaces decodes to text the strict parser refuses
+        return parse_url(quote(address, safe=_URI_SAFE))
+    except InvalidUrl:
+        return None
+
+
+def is_download_page(url: NormalizedUrl, org: OrgHosts | None) -> bool:
+    """The organisation's own SharePoint download page (``…/_layouts/15/download.aspx``): it sends a file."""
+    if org is None or not is_secure_default(url) or url.host not in (org.site_host, org.my_host):
+        return False
+    segs = path_segments(url.path)
+    return segs[-3:] == ("_layouts", "15", "download.aspx")
+
+
 _SHARING_RE = re.compile(r"^:([a-z]):$")
 _GUID_RE = re.compile(r"^\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?$", re.IGNORECASE)
 _SITE_ROOTS = ("sites", "teams", "personal")

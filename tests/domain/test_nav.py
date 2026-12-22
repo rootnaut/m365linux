@@ -95,6 +95,67 @@ class TestNewPageState:
             new_page_state(*args)
 
 
+# ---------------------------------------------------------------- Office's file menu inside a frame (owner 2026-12-22)
+class TestOfficeFileMenu:
+    DL = "https://contoso-my.sharepoint.com/personal/u/_layouts/15/download.aspx?UniqueId=1f2e3d4c-0000-4000-8000-000000000000"
+    XL = "https://contoso-my.sharepoint.com/personal/u/Documents/Book%201.xlsx"
+    DESKTOP = f"ms-excel:ofe|or|TEAMS-WEB.x|cid|8953f589|ct|1797932410660|u|{XL}"
+
+    def test_download_a_copy_downloads_in_the_frame(self):
+        # Excel inside Teams: "Download a copy" loads the organisation's download.aspx in its frame, which gets the
+        # file; before, the click opened OneDrive instead and nothing was downloaded.
+        assert go(service_page(), self.DL, user=True, frame=FrameKind.SUB).decision.kind is ALLOW
+
+    def test_download_page_of_another_site_is_not_special(self):
+        r = go(service_page(), self.DL.replace("contoso-my", "evil"), user=True, frame=FrameKind.SUB)
+        assert r.decision.kind is not IN_SERVICE
+
+    @pytest.mark.parametrize("frame", [FrameKind.SUB, FrameKind.MAIN])
+    def test_open_in_desktop_app_opens_the_file_in_its_tab(self, frame):
+        r = go(service_page(), self.DESKTOP, user=True, frame=frame)
+        assert r.decision.kind is IN_SERVICE and r.decision.target_service is ServiceId.EXCEL
+        assert r.decision.url == self.XL + "?web=1"  # SharePoint's web app, not the file itself
+
+    def test_open_in_desktop_app_as_the_engine_reports_it(self):
+        # QtWebEngine hands the link over fully encoded: separators as %7C, spaces in the file name as %20.
+        url = "ms-excel:ofe%7Cor%7CTEAMS-WEB.x%7Ccid%7Cabc%7Cu%7C" + self.XL
+        r = go(service_page(), url, user=True, frame=FrameKind.SUB)
+        assert r.decision.kind is IN_SERVICE and r.decision.url == self.XL + "?web=1"
+
+    def test_open_in_desktop_app_goes_to_the_browser_when_office_opens_there(self):
+        r = go(service_page(), self.DESKTOP, user=True, frame=FrameKind.SUB, ctx=BRW)
+        assert r.decision.kind is BROWSER
+
+    @pytest.mark.parametrize("url", [
+        DESKTOP.replace("contoso-my", "evil"),  # not the organisation's file
+        "ms-excel:ofe|u|javascript:alert(1)",
+        "ms-excel:ofe|https://contoso-my.sharepoint.com/a.xlsx",  # no |u| field
+        "ms-teams:ofe|u|https://contoso-my.sharepoint.com/a.xlsx",  # not an Office app
+    ])  # fmt: skip
+    def test_other_desktop_links_stay_blocked(self, url):
+        assert go(service_page(), url, user=True, frame=FrameKind.SUB).decision.kind is BLOCK
+
+    def test_handed_off_file_may_pass_sharepoint_sign_in_redirect(self):
+        # The file address handed to the Excel tab first redirects to SharePoint's own sign-in step on the same
+        # organisation host: a server redirect in the app's own hand-off, not a click (was: page left black).
+        url = self.XL + "?web=1"
+        excel = service_page(ServiceId.EXCEL, "https://excel.cloud.microsoft/")
+        r = go(mark_handoff(excel, parse_url(url), now=0.0), url, NavType.TYPED)
+        assert r.decision.kind is ALLOW
+        # a server redirect comes before the page commits
+        r = go(r.state, "https://contoso-my.sharepoint.com/personal/u/_layouts/15/Authenticate.aspx?Source=x",
+               NavType.REDIRECT, user=True)  # fmt: skip
+        assert r.decision.kind is ALLOW
+
+    def test_clicked_link_to_a_sharepoint_page_still_opens_sharepoint(self):
+        excel = service_page(ServiceId.EXCEL, self.XL)
+        r = go(excel, "https://contoso-my.sharepoint.com/personal/u/_layouts/15/Authenticate.aspx", user=True)
+        assert r.decision.kind is IN_SERVICE
+
+    def test_desktop_link_needs_a_click(self):
+        assert go(service_page(), self.DESKTOP, user=False, frame=FrameKind.SUB).decision.kind is BLOCK
+
+
 # ---------------------------------------------------------------- sign-in
 class TestTeamsCalendarFrame:
     CAL = "https://outlook.office.com/hosted/calendar/teams?client=teams"
@@ -620,14 +681,14 @@ class TestNewWindow:
         r = decide_new_window(NewWindowEvent(safe, True), service_page(), APP)
         assert r.kind is WindowDecisionKind.OPEN_IN_BROWSER and r.url == safe
 
-    def test_teams_safe_links_page_around_an_own_document_opens_it_in_its_app(self):
+    def test_teams_safe_links_page_around_an_own_document_goes_to_the_browser(self):
+        # Teams' "Open in browser" (and a chat link to a file) is wrapped like this: the owner wants it in the browser
+        # (2026-12-22); "Open in Desktop App" is the way into the app.
         doc = "https://contoso.sharepoint.com/:x:/g/personal/u/EaBc?e=1"
         safe = ("https://teams.public.onecdn.static.microsoft/evergreen-assets/safelinks/2/atp-safelinks.html?url="
                 + quote(doc, safe="") + "&locale=en-us&pc=" + "a" * 3000)  # fmt: skip
-        r = decide_new_window(NewWindowEvent(safe, True), service_page(), APP)
-        assert r.kind is WindowDecisionKind.OPEN_IN_SERVICE and r.target_service is ServiceId.EXCEL and r.url == doc
-        # Setting off, organisation unknown, another tenant: the browser, through Microsoft's link check.
-        cases = ((safe, BRW), (safe, NavContext(None, True, now=0.0)), (safe.replace("contoso", "fabrikam"), APP))
+        # In every case: the browser, through Microsoft's link check.
+        cases = ((safe, APP), (safe, BRW), (safe, NavContext(None, True, now=0.0)), (safe.replace("contoso", "fabrikam"), APP))
         for url, ctx in cases:
             r = decide_new_window(NewWindowEvent(url, True), service_page(), ctx)
             assert r.kind is WindowDecisionKind.OPEN_IN_BROWSER and r.url == url

@@ -49,10 +49,11 @@ from m365linux.domain.types import (
 )
 from m365linux.domain.url import (
     document_service,
+    is_download_page,
     is_secure_default,
+    office_protocol_target,
     parse_mailto,
     parse_url,
-    safe_links_target,
     sanitize_for_handoff,
     serialise,
 )
@@ -184,6 +185,20 @@ def decide_navigation(event: NavigationEvent, state: NavState, ctx: NavContext) 
 
 
 def _decide(event: NavigationEvent, state: NavState, ctx: NavContext) -> NavResult:
+    # Office's "Open in Desktop App" (ms-excel:ofe|…|u|<file>), which the strict parser refuses: there is no desktop
+    # Office here, so a clicked one for an own-organisation file opens that file in its app (owner 2026-12-22).
+    inner = office_protocol_target(event.url)
+    if inner is not None:
+        kept = state if event.frame is FrameKind.SUB else _end_chain(state)  # the page itself does not move
+        doc = document_service(inner, ctx.org_hosts)
+        if doc is None or not event.user_initiated or event.nav_type is NavType.TYPED:
+            return _result(BLOCK, kept, inner)
+        # web=1: SharePoint shows the file in its web app; the bare file address may send the file instead.
+        if "web=1" not in inner.query.split("&"):
+            inner = parse_url(serialise(inner) + ("&" if inner.query else "?") + "web=1")
+        if ctx.office_in_app:
+            return _result(IN_SERVICE, kept, inner, target=doc, url=serialise(inner))
+        return _browser_or_block(True, kept, inner)
     try:
         u = parse_url(event.url)
     except Exception:
@@ -230,6 +245,8 @@ def _decide_subframe(event: NavigationEvent, state: NavState, ctx: NavContext, u
     if cat.is_ad_host(u):  # S-ads (D-095): ad networks never load (privacy, NFR-PRIV-02)
         return _result(BLOCK, state, u)
     if event.user_initiated:  # S0
+        if is_download_page(u, ctx.org_hosts):  # S0d: "Download a copy" in an Office frame: the frame gets the file
+            return _result(ALLOW, state, u)
         if state.service is not None and is_secure_default(u):
             if cat.is_allowed_subframe(u, state.service) or u.host in _own_hosts(state, ctx):
                 return _result(ALLOW, state, u)
@@ -318,11 +335,9 @@ def _decide_main(
         if u.host in opener_hosts:
             return _result(ALLOW, st, u)
         return _browser_or_block(click, st, u)
-    # M10s — Teams wraps chat links in its Safe Links page: one to an own-organisation document opens in its
-    # app like the bare link would (M10). Every other wrapped link still goes through Microsoft's check.
-    inner = safe_links_target(u) if click and ctx.office_in_app else None
-    if inner is not None and (inner_doc := document_service(inner, ctx.org_hosts)) is not None:
-        return _result(IN_SERVICE, st, inner, target=inner_doc, url=serialise(inner))
+    # M10s (removed 2026-12-22): Teams wraps chat links, and its "Open in browser", in its Safe Links page; the owner
+    # wants that menu item to reach the browser, so a wrapped own-organisation document goes there like any chat link
+    # (M13, through Microsoft's link check). "Open in Desktop App" (ms-excel:…) opens it in the app instead.
     # M10 / M10b — own-organisation documents
     doc = document_service(u, ctx.org_hosts)
     if doc is not None:
@@ -336,9 +351,11 @@ def _decide_main(
             return _result(BLOCK, st, u)
     # M10r — a document of the organisation shown in Word, Excel or PowerPoint moves on its own (SharePoint's sign-in
     # posts back to the organisation, which sends the page on to the document): only between the organisation's
-    # addresses, or from Microsoft's sign-in back to them; never by a click (owner 2026-12-15).
+    # addresses, or from Microsoft's sign-in back to them; never by a click (owner 2026-12-15). A server redirect in the
+    # app's own hand-off is no click either: a file handed over first visits SharePoint's sign-in step (2026-12-22).
     org = ctx.org_hosts
-    if org is not None and ctx.office_in_app and not click and st.service in _DOC_APPS:
+    own_handoff = st.handoff_arrival and event.nav_type is NavType.REDIRECT
+    if org is not None and ctx.office_in_app and (not click or own_handoff) and st.service in _DOC_APPS:
         org_own = frozenset((org.site_host, org.my_host))
         if u.host in org_own and (st.chain_host or st.committed_host) in org_own | cat.SIGNIN_HOSTS:
             return _result(ALLOW, st, u)
