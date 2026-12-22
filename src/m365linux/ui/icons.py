@@ -72,11 +72,6 @@ def _render(data: bytes, size: int, ratio: float) -> QPixmap:
     return pm
 
 
-def pixmap(name: str, color: str, size: int, ratio: float) -> QPixmap:
-    """One icon drawn straight from its vector at the screen's exact scale: no copy picked and resampled."""
-    return _render(svg(name, color), size, ratio)
-
-
 @cache
 def icon(name: str, color: str, active_color: str | None = None, size: int = 20) -> QIcon:
     ic = QIcon()
