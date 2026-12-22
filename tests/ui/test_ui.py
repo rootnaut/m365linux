@@ -759,7 +759,7 @@ class TestWindowPopupsAndViews:
         page.deleteLater()
 
     def test_office_app_shows_a_loading_screen_until_its_file_has_loaded(self, qtbot, monkeypatch):
-        """Excel showed a black page while it loaded a file (owner 2026-12-22): its icon is shown meanwhile."""
+        """A page showed black while it loaded (owner 2026-12-22): the app's icon is shown meanwhile."""
         from PySide6.QtWebEngineCore import QWebEnginePage
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -774,8 +774,10 @@ class TestWindowPopupsAndViews:
         monkeypatch.setattr(QWebEngineView, "back", lambda v: backs.append(v))  # noqa: PLW0108  (needs the view)
         w._back_btn.click()
         assert backs == [view]  # Back still acts on Excel behind its loading screen
-        w.show_service(ServiceId.TEAMS, 2)  # Teams never gets one
+        w.show_service(ServiceId.TEAMS, 2)  # Teams has one too, in its own colour
         teams.loadStarted.emit()
+        assert w.stack.currentWidget() is w.loading and "Teams" in w._loading_text.text()
+        teams.loadFinished.emit(True)
         assert w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
         excel.loadFinished.emit(True)  # a background app finishing does not switch the shown one
         assert w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]

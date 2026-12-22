@@ -76,10 +76,14 @@ HIDE_DELAY_MS = 700
 BLINK_MS = 700  # tray alert blink
 RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
 TAB_ICON = 20  # px; Fluent 2 icon size, as in the Teams app bar
-LOADING_ICON = 48  # px; the app's icon on the screen shown while Word, Excel or PowerPoint loads a file
-# They show nothing (a black page) until their file has loaded, which can take seconds (owner 2026-12-22).
-# Each app's own colour, so its loading screen reads as Excel or Word at a glance (Microsoft's logos are not used).
-LOADING_APPS = {ServiceId.WORD: "#2B7CD3", ServiceId.EXCEL: "#107C41", ServiceId.POWERPOINT: "#C43E1C"}
+LOADING_ICON = 48  # px; the app's icon on the screen shown while its page loads
+# A page stays empty (black in the dark theme) until the app draws its own start screen (owner 2026-12-22). Each app's
+# own colour, at least 3:1 against both themes' background; Microsoft's logos are not used. Only real page loads show
+# it: Teams' and Outlook's in-page moves (history, #) emit no loadStarted [Verified 2026-12-22].
+LOADING_APPS = {
+    ServiceId.TEAMS: "#5B5FC7", ServiceId.OUTLOOK: "#0F6CBD", ServiceId.WORD: "#2B7CD3", ServiceId.EXCEL: "#107C41",
+    ServiceId.POWERPOINT: "#C43E1C", ServiceId.ONEDRIVE: "#0F78D4", ServiceId.SHAREPOINT: "#038387",
+}
 
 
 class WebView(QWebEngineView):
