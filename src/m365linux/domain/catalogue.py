@@ -249,7 +249,10 @@ AD_HOST_SUFFIXES = ("adnxs.com", "adsdkprod.azureedge.net", "doubleclick.net", "
                     "adsrvr.org", "amazon-adsystem.com", "criteo.com", "taboola.com", "outbrain.com",
                     # Microsoft telemetry seen from Teams/Outlook (D-102, --trace request counts); functional
                     # hosts (skype.com, augloop, editor, delve) are deliberately not listed.
-                    "events.data.microsoft.com", "pipe.aria.microsoft.com")  # fmt: skip
+                    "events.data.microsoft.com", "pipe.aria.microsoft.com",
+                    # Office's network-speed probe (2026-12-22): no use to the apps, and a one-off failed certificate
+                    # check on it showed a message.
+                    "fp.measure.office.com")  # fmt: skip
 
 
 @lru_cache(maxsize=4096)  # runs on the GUI thread for every request; Office pages make hundreds per load

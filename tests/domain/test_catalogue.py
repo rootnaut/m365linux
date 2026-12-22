@@ -275,8 +275,10 @@ def test_telemetry_blocked_but_teams_services_not():  # D-102
         "teams.events.data.microsoft.com",
         "eu-mobile.events.data.microsoft.com",
         "browser.pipe.aria.microsoft.com",
+        "config.fp.measure.office.com",  # Office's network-speed probe
     ):
         assert cat.is_ad_hostname(host)
     for host in ("teams.live.com", "edge.skype.com", "go.trouter.teams.microsoft.com", "augloop.office.com",
-                 "editor.svc.cloud.microsoft", "loki.delve.office.com", "data.microsoft.com"):  # fmt: skip
+                 "editor.svc.cloud.microsoft", "loki.delve.office.com", "data.microsoft.com",
+                 "measure.office.com", "office.com"):  # fmt: skip
         assert not cat.is_ad_hostname(host)
