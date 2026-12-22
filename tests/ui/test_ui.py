@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QLabel, QMessageBox, QPlainTextEdit, QWidget
 
 from m365linux.app.types import SidebarItem, SidebarModel
@@ -507,6 +507,9 @@ def test_icons_and_logo_render():
         assert not icons.icon(name, "#000000").isNull()
     assert set(icons.SERVICE_ICON) == set(ServiceId)
     assert not icons.logo_pixmap(64).isNull()
+    # each desktop scale gets an exact-size pixmap, not a resampled one (blurry icons at 125%)
+    assert icons.icon("chat", "#000000", size=20).pixmap(QSize(20, 20), 1.25).width() == 25
+    assert icons.logo_pixmap(20, 1.25).width() == 25
 
 
 # ---------------------------------------------------------------- D-087 catalogue gaps: security keys, popups, tray

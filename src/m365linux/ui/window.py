@@ -75,7 +75,7 @@ DISCLAIMER = (
 HIDE_DELAY_MS = 700
 BLINK_MS = 700  # tray alert blink
 RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
-TAB_ICON = 22  # px; icon above a small label, like the Teams app rail
+TAB_ICON = 20  # px; Fluent 2 icon size, as in the Teams app bar
 
 
 class WebView(QWebEngineView):
@@ -210,7 +210,7 @@ class TopBar(QFrame):
         self.lay.setContentsMargins(12, 0, 8, 0)
         self.lay.setSpacing(4)
         self.logo = QLabel()
-        self.logo.setFixedSize(28, 28)
+        self.logo.setFixedSize(24, 24)
         self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.logo.setAccessibleName(APP_NAME)
         self.lay.addWidget(self.logo)
@@ -316,6 +316,7 @@ def _icon_button(name: str, accessible: str, tip: str) -> QToolButton:
     b.setToolTip(tip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     b.setProperty("icon_name", name)
+    b.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click shows no focus ring; the Tab key still does
     return b
 
 
@@ -350,6 +351,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)  # not shown on screen, but used by the task switcher and screen readers
         self.setWindowIcon(icon)
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)  # the purple tab bar is the top of the window
+        self.setObjectName("MainWindow")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # the resize ring is invisible, not a border
         self.resize(1280, 820)
 
         root = self.frame = ResizeFrame()
@@ -358,6 +361,8 @@ class MainWindow(QMainWindow):
         # The content has its own cursor: otherwise it inherits the frame's resize arrow, which stays set when
         # the pointer moves inward from the edge (the frame gets no further mouse events there).
         content = QWidget()
+        content.setObjectName("Content")
+        content.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         content.setCursor(Qt.CursorShape.ArrowCursor)
         self._outer.addWidget(content)
         outer = QVBoxLayout(content)
@@ -465,7 +470,7 @@ class MainWindow(QMainWindow):
     def _make_welcome(self) -> QWidget:
         page, lay = self._card()
         self._welcome_logo = QLabel()
-        self._welcome_logo.setPixmap(icons.logo_pixmap(112))
+        self._welcome_logo.setPixmap(icons.logo_pixmap(112, self.devicePixelRatioF()))
         self._welcome_logo.setAccessibleName(f"{APP_NAME} logo")
         lay.addWidget(self._welcome_logo, 0, Qt.AlignmentFlag.AlignHCenter)
         title = label(APP_NAME, role="title")
@@ -506,9 +511,8 @@ class MainWindow(QMainWindow):
         QApplication.setPalette(palette(t))  # app-wide: dialogs are separate windows and don't inherit
         self.setPalette(palette(t))
         self.setStyleSheet(stylesheet(t))
-        self.topbar.logo.setPixmap(icons.logo_pixmap(22))
+        self.topbar.logo.setPixmap(icons.logo_pixmap(24, self.devicePixelRatioF()))
         plate = f"background: {t.logo_plate}; border-radius: %dpx; padding: %dpx;"
-        self.topbar.logo.setStyleSheet(f"background: {t.bar_plate}; border-radius: 14px;")
         self._welcome_logo.setStyleSheet(plate % (28, 12))  # Qt ignores a radius over half the size
         for b in (self._back_btn, self._reload_btn, self._perms, self._settings_btn, self._signout, self._min,
                   self._max, self._close):
@@ -621,6 +625,7 @@ class MainWindow(QMainWindow):
             b.setChecked(item.active)
             b.setEnabled(item.enabled)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click shows no focus ring; the Tab key still does
             b.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
             state = ", offline" if item.offline else "" if item.enabled else ", needs your organisation first"
             b.setAccessibleName(f"{item.name}{state} (Ctrl+{i + 1})")

@@ -54,9 +54,13 @@ def svg(name: str, color: str, filled: bool = False) -> bytes:
     ).encode()
 
 
-def _render(data: bytes, size: int, ratio: float = 2.0) -> QPixmap:
+# Desktop scales: each gets a pixmap drawn at its exact pixel size, so Qt never resamples one (blurry at 125%).
+SCALES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0)
+
+
+def _render(data: bytes, size: int, ratio: float) -> QPixmap:
     r = QSvgRenderer(QByteArray(data))
-    px = int(size * ratio)
+    px = round(size * ratio)
     img = QImage(px, px, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
     p = QPainter(img)
@@ -64,16 +68,18 @@ def _render(data: bytes, size: int, ratio: float = 2.0) -> QPixmap:
     r.render(p, QRectF(0, 0, px, px))
     p.end()
     pm = QPixmap.fromImage(img)
-    pm.setDevicePixelRatio(ratio)
+    pm.setDevicePixelRatio(px / size)
     return pm
 
 
 @cache
 def icon(name: str, color: str, active_color: str | None = None, size: int = 20) -> QIcon:
     ic = QIcon()
-    ic.addPixmap(_render(svg(name, color), size), QIcon.Mode.Normal, QIcon.State.Off)
-    on = svg(name, active_color, filled=True) if active_color else svg(name, color)
-    ic.addPixmap(_render(on, size), QIcon.Mode.Normal, QIcon.State.On)
+    off = svg(name, color)
+    on = svg(name, active_color, filled=True) if active_color else off
+    for ratio in SCALES:
+        ic.addPixmap(_render(off, size, ratio), QIcon.Mode.Normal, QIcon.State.Off)
+        ic.addPixmap(_render(on, size, ratio), QIcon.Mode.Normal, QIcon.State.On)
     return ic
 
 
@@ -83,11 +89,11 @@ def _logo() -> QImage:
 
 
 def logo_pixmap(size: int, ratio: float = 2.0) -> QPixmap:
-    px = int(size * ratio)
+    px = round(size * ratio)
     pm = QPixmap.fromImage(
         _logo().scaled(px, px, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
     )
-    pm.setDevicePixelRatio(ratio)
+    pm.setDevicePixelRatio(px / size)
     return pm
 
 

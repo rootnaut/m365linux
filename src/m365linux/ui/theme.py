@@ -45,7 +45,6 @@ class Tokens:
     bar_hover: str = "#53558A"
     bar_selected: str = "#5B5D9C"
     bar_disabled: str = "#A9AAD0"
-    bar_plate: str = "#E9EAF6"
 
 
 LIGHT = Tokens(
@@ -113,20 +112,22 @@ QWidget {{ color: {t.text}; }}
 QLabel[role="muted"] {{ color: {t.muted}; }}
 QLabel[role="title"] {{ font-size: 22pt; font-weight: 700; }}
 QLabel[role="brand"] {{ font-size: 12pt; font-weight: 700; }}
+#MainWindow, #ResizeFrame {{ background: transparent; }}
+#Content {{ background: {t.window}; }}
 #TopBar {{ background: {t.bar}; }}
 #TopBar QLabel {{ color: {t.bar_text}; }}
 #RevealStrip {{ background: {t.bar}; }}
 #RevealStrip:hover {{ background: {t.bar_selected}; }}
 QToolButton#Tab {{
-    border: none; border-radius: 8px; padding: 4px 8px; margin: 4px 1px; min-width: 52px;
-    color: {t.bar_muted}; background: transparent; font-size: 8.5pt; font-weight: 600;
+    border: none; border-radius: 6px; padding: 1px 6px; margin: 2px 1px; min-width: 56px;
+    color: {t.bar_muted}; background: transparent; font-size: 7.5pt; font-weight: 600;
 }}
 QToolButton#Tab:hover {{ background: {t.bar_hover}; color: {t.bar_text}; }}
 QToolButton#Tab:checked {{ background: {t.bar_selected}; color: {t.bar_text}; }}
 QToolButton#Tab:disabled {{ color: {t.bar_disabled}; }}
 QToolButton#Tab:focus, QToolButton#IconButton:focus {{ outline: none; border: 2px solid {t.bar_text}; }}
 QPushButton:focus {{ outline: none; border: 2px solid {t.focus}; }}
-QToolButton#IconButton {{ border: none; border-radius: 6px; padding: 6px; margin: 6px 2px; background: transparent; }}
+QToolButton#IconButton {{ border: none; border-radius: 6px; padding: 4px; margin: 4px 2px; background: transparent; }}
 QToolButton#IconButton:hover {{ background: {t.bar_hover}; }}
 QPushButton {{
     background: {t.surface}; color: {t.text}; border: 1px solid {t.border};
