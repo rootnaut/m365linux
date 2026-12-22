@@ -6,7 +6,7 @@ version: ${VERSION}
 release: 1
 section: net
 priority: optional
-maintainer: rootnaut <sysnoob@protonmail.com>
+maintainer: rootnaut <25234241+rootnaut@users.noreply.github.com>
 vendor: rootnaut
 homepage: https://github.com/rootnaut/m365linux
 license: GPL-3.0-or-later
@@ -60,4 +60,4 @@ rpm:
 deb:
   compression: zstd
 archlinux:
-  packager: rootnaut <sysnoob@protonmail.com>
+  packager: rootnaut <25234241+rootnaut@users.noreply.github.com>
