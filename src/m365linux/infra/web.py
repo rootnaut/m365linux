@@ -383,8 +383,9 @@ class QtEngine(QObject):
             (A.WebRTCPublicInterfacesOnly, True),  # B14: no local IPs, Teams pages turn this off
             (A.PdfViewerEnabled, True),
             (A.FullScreenSupportEnabled, True),
-            # Off: animated scrolling cost ~4.5x the CPU of a chat update without a GPU [Verified D-103]
-            (A.ScrollAnimatorEnabled, False),
+            # On, as in Chrome: without it the wheel scrolls in jumps (owner 2026-12-22: "not smooth"). D-103 had it off
+            # for ~4.5x the CPU of a chat update on a machine WITHOUT a GPU; GPU rasterization is on since.
+            (A.ScrollAnimatorEnabled, True),
         ):
             s.setAttribute(attr, on)
         return p
