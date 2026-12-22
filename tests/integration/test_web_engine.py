@@ -214,6 +214,39 @@ def test_teams_reads_microphone_and_camera_as_allowed(qtbot, engine, server):
     qtbot.waitUntil(answered, timeout=5000)
 
 
+def test_cell_cursor_becomes_crosshair_in_every_frame(qtbot, engine, server):
+    """Qt WebEngine draws "cursor: cell" (Excel's grid) as a yellow square: the pointer over it gets "crosshair",
+    in frames too (Excel's grid is one), and an element the page later gives another cursor keeps it."""
+    from PySide6.QtWebEngineCore import QWebEngineScript
+
+    from m365linux.infra.web import CELL_CURSOR_NAME
+
+    e, _policy, _ = engine
+    (script,) = e.profile.scripts().find(CELL_CURSOR_NAME)
+    assert script.runsOnSubFrames() and "@match" not in script.sourceCode()
+    app = QWebEngineScript.ScriptWorldId.ApplicationWorld
+    page = e.qpage(_loaded(qtbot, e, server, service=ServiceId.EXCEL))
+    page.runJavaScript(
+        'document.body.insertAdjacentHTML("beforeend", \'<div id="g" style="cursor: cell">grid</div>\');'
+        'window.move = () => document.getElementById("g").dispatchEvent(new PointerEvent("pointermove", '
+        "{ bubbles: true }));",
+        0,
+    )
+    page.runJavaScript(script.sourceCode(), app)
+    got: list[object] = []
+
+    def cursor(want: str):
+        def check() -> None:
+            page.runJavaScript('move(); getComputedStyle(document.getElementById("g")).cursor', 0, got.append)
+            assert got and got[-1] == want
+
+        return check
+
+    qtbot.waitUntil(cursor("crosshair"), timeout=5000)
+    page.runJavaScript('document.getElementById("g").style.cursor = "col-resize"', 0)
+    qtbot.waitUntil(cursor("col-resize"), timeout=5000)
+
+
 def test_outlook_reminders_window_becomes_one_notification_per_showing(qtbot, engine, server):
     """Outlook's Reminders window (a dialog named "Reminders") is announced once with its text; a ticking
     "In 14 min" is no new reminder; the window coming back (snooze) is. Other dialogs are not reminders."""

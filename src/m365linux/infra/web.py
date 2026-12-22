@@ -185,6 +185,25 @@ NOTIFY_JS = (
     + 'if (window.Notification && Notification.permission === "default") Notification.requestPermission();\n'
 )
 
+CELL_CURSOR_NAME = "m365linux-cell-cursor"
+# Qt WebEngine 6.12 draws CSS "cursor: cell" as a solid yellow square (its built-in image fails to load); every other
+# cursor is fine [Verified 2026-12-22 with a hover test]. Excel's grid asks for it, so a cell under the pointer gets the
+# look-alike "crosshair" instead. Any page and frame: Excel's grid is a frame on officeapps.live.com. Own world.
+CELL_CURSOR_JS = (
+    "// ==UserScript==\n// @name m365linux-cell-cursor\n// @run-at document-start\n// ==/UserScript==\n"
+    + """(() => {
+  const ours = new WeakSet();
+  addEventListener("pointermove", (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    if (ours.has(t) && t.style.cursor === "crosshair") t.style.cursor = "";  // look again: the page may have moved on
+    ours.delete(t);
+    if (getComputedStyle(t).cursor === "cell") { t.style.cursor = "crosshair"; ours.add(t); }
+  }, { capture: true, passive: true });
+})();
+"""
+)
+
 
 REMINDER_NAME = "m365linux-meeting-reminders"
 # Teams web sends nothing before a meeting, and Outlook's own desktop reminders come only by Web Push, which the
@@ -329,18 +348,19 @@ class QtEngine(QObject):
         p.setNotificationPresenter(self._present_notification)
         p.downloadRequested.connect(self._on_download)
         W = QWebEngineScript.ScriptWorldId
-        for script_name, source, world in (
-            (KEEP_ACTIVE_NAME, KEEP_ACTIVE_JS, W.MainWorld),  # must replace what Teams' own code reads
-            (DEVICES_NAME, DEVICES_JS, W.MainWorld),
-            (NOTIFY_NAME, NOTIFY_JS, W.ApplicationWorld),  # out of the page's reach
-            (REMINDER_NAME, REMINDER_JS, W.ApplicationWorld),
+        for script_name, source, world, frames in (
+            (KEEP_ACTIVE_NAME, KEEP_ACTIVE_JS, W.MainWorld, False),  # must replace what Teams' own code reads
+            (DEVICES_NAME, DEVICES_JS, W.MainWorld, False),
+            (NOTIFY_NAME, NOTIFY_JS, W.ApplicationWorld, False),  # out of the page's reach
+            (REMINDER_NAME, REMINDER_JS, W.ApplicationWorld, False),
+            (CELL_CURSOR_NAME, CELL_CURSOR_JS, W.ApplicationWorld, True),
         ):
             script = QWebEngineScript()
             script.setName(script_name)
             script.setSourceCode(source)  # its @match lines limit where it runs
             script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
             script.setWorldId(world)
-            script.setRunsOnSubFrames(False)
+            script.setRunsOnSubFrames(frames)
             p.scripts().insert(script)
         self._adblock = AdBlocker(self)  # kept referenced: the profile does not own it
         p.setUrlRequestInterceptor(self._adblock)
