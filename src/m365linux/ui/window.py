@@ -76,6 +76,9 @@ HIDE_DELAY_MS = 700
 BLINK_MS = 700  # tray alert blink
 RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
 TAB_ICON = 20  # px; Fluent 2 icon size, as in the Teams app bar
+LOADING_ICON = 48  # px; the app's icon on the screen shown while Word, Excel or PowerPoint loads a file
+# They show nothing (a black page) until their file has loaded, which can take seconds (owner 2026-12-22).
+LOADING_APPS = frozenset({ServiceId.WORD, ServiceId.EXCEL, ServiceId.POWERPOINT})
 
 
 class WebView(QWebEngineView):
@@ -406,8 +409,12 @@ class MainWindow(QMainWindow):
         self.offline, self._offline_text, self._offline_retry = self._make_offline()
         self._offline_service: ServiceId | None = None
         self._offline_retry.clicked.connect(self._retry_offline)
+        self.loading, self._loading_icon, self._loading_text = self._make_loading()
+        self._current: ServiceId | None = None  # the service whose page (or loading screen) is shown
+        self._busy: set[ServiceId] = set()  # LOADING_APPS pages between loadStarted and loadFinished
         self.stack.addWidget(self.welcome)
         self.stack.addWidget(self.offline)
+        self.stack.addWidget(self.loading)
         self.setCentralWidget(root)
 
         self._anim = QPropertyAnimation(self.topbar, b"maximumHeight", self)
@@ -466,6 +473,20 @@ class MainWindow(QMainWindow):
         outer.addLayout(row)
         outer.addStretch(2)
         return page, lay
+
+    def _make_loading(self) -> tuple[QWidget, QLabel, QLabel]:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setSpacing(16)
+        lay.addStretch(1)
+        icon = QLabel()
+        icon.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        text = label("", role="muted")
+        text.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(icon)
+        lay.addWidget(text)
+        lay.addStretch(2)
+        return page, icon, text
 
     def _make_welcome(self) -> QWidget:
         page, lay = self._card()
@@ -581,13 +602,41 @@ class MainWindow(QMainWindow):
             view.setAccessibleName(cat.get_service(s).name)
             self.stack.addWidget(view)
             self._views[s] = (page, view)
-        self.stack.setCurrentWidget(self._views[s][1])
+            if s in LOADING_APPS:
+                qpage.loadStarted.connect(lambda s=s: self._set_busy(s, True))
+                qpage.loadFinished.connect(lambda _ok, s=s: self._set_busy(s, False))  # failed too: never stuck
+                if qpage.isLoading():
+                    self._busy.add(s)
+        self._current = s
+        self._show_current()
         self.setWindowTitle(cat.get_service(s).name)  # just "Teams": the app name only adds noise
         for svc, b in self._buttons:
             if svc is s:
                 b.setChecked(True)
 
+    def _set_busy(self, s: ServiceId, busy: bool) -> None:
+        (self._busy.add if busy else self._busy.discard)(s)
+        if s is self._current:
+            self._show_current()
+
+    def _show_current(self) -> None:
+        """The current service's page, or its loading screen while Word, Excel or PowerPoint loads a file."""
+        held = self._views.get(self._current) if self._current is not None else None
+        if held is None or self._current is None:
+            return
+        if self._current not in self._busy:
+            self.stack.setCurrentWidget(held[1])
+            return
+        name = cat.get_service(self._current).name
+        glyph = icons.SERVICE_ICON[self._current]
+        pm = icons.pixmap(glyph, self._tokens.accent, LOADING_ICON, self.devicePixelRatioF())
+        self._loading_icon.setPixmap(pm)
+        self._loading_text.setText(f"Opening {name}…")
+        self.loading.setAccessibleName(f"Opening {name}")
+        self.stack.setCurrentWidget(self.loading)
+
     def show_welcome(self) -> None:
+        self._current = None
         self.stack.setCurrentWidget(self.welcome)
         self.setWindowTitle(APP_NAME)
 
@@ -595,6 +644,7 @@ class MainWindow(QMainWindow):
         m = message(MessageKey.OFFLINE, service=cat.get_service(s).name)
         self._offline_text.setText(f"{m.what}\n{m.why}\n{m.action}")
         self._offline_service = s
+        self._current = None
         self.stack.setCurrentWidget(self.offline)
 
     def show_message(self, m: UserMessage, action: Callable[[], None] | None = None) -> None:
@@ -694,8 +744,10 @@ class MainWindow(QMainWindow):
         held = self._views.pop(s, None)
         if held is None:
             return
+        self._busy.discard(s)
         view = held[1]
-        if self.stack.currentWidget() is view:
+        if self.stack.currentWidget() in (view, self.loading) and self._current is s:
+            self._current = None
             self.stack.setCurrentWidget(self.welcome)
         self.stack.removeWidget(view)
         view.setPage(None)  # type: ignore[arg-type]
@@ -719,10 +771,17 @@ class MainWindow(QMainWindow):
         if self._offline_service is not None:
             self._cmd.retry(self._offline_service)
 
+    def _shown_widget(self) -> QWidget | None:
+        """The shown page; on the loading screen, the page it stands in for (Back and F5 still act on it)."""
+        shown = self.stack.currentWidget()
+        if shown is self.loading and self._current in self._views:
+            return self._views[self._current][1]
+        return shown
+
     def _back(self) -> None:
         """One step back in the shown app, as a browser's Back would: from a document opened in Word back to Word's
         start page (owner 2026-12-15). The step is an ordinary navigation, so MOD-POLC still decides it."""
-        current = self.stack.currentWidget()
+        current = self._shown_widget()
         for _, view in self._views.values():
             if view is current:
                 view.back()
@@ -730,7 +789,7 @@ class MainWindow(QMainWindow):
     def _reload(self) -> None:
         """Start the shown app again, as a browser's F5 would. Teams asks for this when it loses its connection
         (a VPN or network change); a fresh start also signs in again when the session has ended."""
-        current = self.stack.currentWidget()
+        current = self._shown_widget()
         if current is self.offline:
             self._retry_offline()
         for s, (_, view) in self._views.items():
