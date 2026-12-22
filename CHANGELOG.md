@@ -3,6 +3,22 @@
 All notable changes to M365 Linux. Download packages from
 [GitHub Releases](https://github.com/rootnaut/m365linux/releases).
 
+## 1.1.3
+
+### Changed
+- A slimmer top bar with sharp icons at any display scale, and no coloured border around the window.
+- While an app loads, its icon in its own colour and "Opening Excel…" show instead of a black page.
+- Scrolling is smooth, as in Chrome.
+- In Teams, "Open in browser" opens the file in your default browser. A link to a file in a chat goes there too:
+  Teams sends both the same way.
+
+### Fixed
+- In Excel, the pointer over the cells is a normal crosshair, not a yellow square.
+- "Download a copy" in Excel, Word or PowerPoint inside Teams downloads the file.
+- "Open in Desktop App" opens the file in the app's Excel, Word or PowerPoint tab.
+- No more "certificate is not valid" message for a hidden background request of a page. Office's network-speed
+  check, where it came from, is no longer requested at all.
+
 ## 1.1.2
 
 ### Changed
