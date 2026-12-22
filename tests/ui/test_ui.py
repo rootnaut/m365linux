@@ -510,6 +510,7 @@ def test_icons_and_logo_render():
     # each desktop scale gets an exact-size pixmap, not a resampled one (blurry icons at 125%)
     assert icons.icon("chat", "#000000", size=20).pixmap(QSize(20, 20), 1.25).width() == 25
     assert icons.logo_pixmap(20, 1.25).width() == 25
+    assert icons.pixmap("grid", "#000000", 48, 1.25).width() == 60
 
 
 # ---------------------------------------------------------------- D-087 catalogue gaps: security keys, popups, tray
@@ -756,6 +757,37 @@ class TestWindowPopupsAndViews:
         assert backs == [w.stack.currentWidget()] * 2
         w.detach_page(1)
         page.deleteLater()
+
+    def test_office_app_shows_a_loading_screen_until_its_file_has_loaded(self, qtbot, monkeypatch):
+        """Excel showed a black page while it loaded a file (owner 2026-12-22): its icon is shown meanwhile."""
+        from PySide6.QtWebEngineCore import QWebEnginePage
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+
+        excel, teams = QWebEnginePage(), QWebEnginePage()
+        w, _cmd, _ = self.make(qtbot, {1: excel, 2: teams}.get)
+        w.show_service(ServiceId.EXCEL, 1)
+        view = w._views[ServiceId.EXCEL][1]
+        assert w.stack.currentWidget() is view  # nothing loading
+        excel.loadStarted.emit()
+        assert w.stack.currentWidget() is w.loading and "Excel" in w._loading_text.text()
+        backs: list[object] = []
+        monkeypatch.setattr(QWebEngineView, "back", lambda v: backs.append(v))  # noqa: PLW0108  (needs the view)
+        w._back_btn.click()
+        assert backs == [view]  # Back still acts on Excel behind its loading screen
+        w.show_service(ServiceId.TEAMS, 2)  # Teams never gets one
+        teams.loadStarted.emit()
+        assert w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
+        excel.loadFinished.emit(True)  # a background app finishing does not switch the shown one
+        assert w.stack.currentWidget() is w._views[ServiceId.TEAMS][1]
+        excel.loadStarted.emit()
+        w.show_service(ServiceId.EXCEL, 1)
+        assert w.stack.currentWidget() is w.loading
+        excel.loadFinished.emit(False)  # a failed load shows the page too: never stuck
+        assert w.stack.currentWidget() is view
+        w.detach_page(1)
+        w.detach_page(2)
+        excel.deleteLater()
+        teams.deleteLater()
 
     def test_window_commands(self, qtbot, monkeypatch):
         from PySide6.QtWidgets import QApplication
