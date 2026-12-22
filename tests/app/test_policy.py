@@ -317,6 +317,13 @@ class TestOtherDecisions:
         rig.clock.run_due()
         assert len(rig.view.messages) == 1 and rig.audit.types().count("CERT_ERROR") == 2
 
+    def test_certificate_error_of_a_background_request_shows_no_message(self, rig):
+        # Office's hidden network probe (config.fp.measure.office.com) failed with a message; Chrome shows none.
+        page = rig.teams()
+        assert rig.p.decide_certificate(page, "config.fp.measure.office.com", main_frame=False) is False
+        rig.clock.run_due()
+        assert rig.view.messages == [] and rig.audit.types().count("CERT_ERROR") == 1
+
     def test_downloads_only_from_service_pages(self, rig):
         page = rig.teams()
         staged = []

@@ -91,7 +91,7 @@ class FakePolicy:
     def screen_share_answered(self, page, origin, chosen):
         self.windows.append(("screen", chosen))
 
-    def decide_certificate(self, page, host):
+    def decide_certificate(self, page, host, main_frame=True):
         return False
 
     def admit_download(self, page, rid):
@@ -547,9 +547,9 @@ def test_certificate_errors_always_rejected(engine):
     from PySide6.QtCore import QUrl
 
     e, *_ = engine
-    err = Fake(url=QUrl("https://expired.example"))
+    err = Fake(url=QUrl("https://expired.example"), isMainFrame=False)
     e._on_certificate(1, err)
-    assert err.calls == ["url", "rejectCertificate"]
+    assert err.calls == ["url", "isMainFrame", "rejectCertificate"]  # a background request's too
 
 
 def test_security_key_request_goes_to_dialog_or_is_cancelled(engine):

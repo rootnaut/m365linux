@@ -487,13 +487,15 @@ class PolicyCoordinator:
         self._show_next_ask()
 
     # ------------------------------------------------------------ FN-POLC-05 certificate [sync]
-    def decide_certificate(self, page: PageId, host: str) -> bool:
+    def decide_certificate(self, page: PageId, host: str, main_frame: bool = True) -> bool:
+        """Always refused and audited. The message only for the page itself: a background request of the page
+        (Office's network probe to config.fp.measure.office.com) fails unseen, as it does in Chrome (2026-12-22)."""
         try:
             p = self._pages.get(page)
             svc = p.service if p else None
             now = self._clock.monotonic()
             last = self._cert_msg_at.get(svc)
-            show = last is None or now - last >= CERT_MESSAGE_INTERVAL_S
+            show = main_frame and (last is None or now - last >= CERT_MESSAGE_INTERVAL_S)
             if show:
                 self._cert_msg_at[svc] = now
             safe_host = host if len(host) <= 253 else host[:253]

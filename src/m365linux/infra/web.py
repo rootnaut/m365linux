@@ -648,7 +648,7 @@ class QtEngine(QObject):
     def _on_certificate(self, page: PageId, err: QWebEngineCertificateError) -> None:
         try:
             if self._policy is not None:
-                self._policy.decide_certificate(page, err.url().host())  # always False (FR-F7-31)
+                self._policy.decide_certificate(page, err.url().host(), err.isMainFrame())  # always False (FR-F7-31)
         except Exception:
             log.exception("certificate handler failed")
         err.rejectCertificate()
