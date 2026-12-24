@@ -3,7 +3,7 @@
 All notable changes to M365 Linux. Download packages from
 [GitHub Releases](https://github.com/rootnaut/m365linux/releases).
 
-## Unreleased
+## 1.1.4
 
 ### Changed
 - The tray icon no longer blinks. While the window is closed it shows Teams' unread number and a mail mark for new
