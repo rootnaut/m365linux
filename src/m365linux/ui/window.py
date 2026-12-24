@@ -24,10 +24,12 @@ from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
     QEnterEvent,
+    QHideEvent,
     QIcon,
     QKeySequence,
     QMouseEvent,
     QShortcut,
+    QShowEvent,
 )
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -73,7 +75,6 @@ DISCLAIMER = (
     "OneDrive and SharePoint are trademarks of the Microsoft group of companies."
 )
 HIDE_DELAY_MS = 700
-BLINK_MS = 700  # tray alert blink
 RESIZE_BORDER = 4  # px: the window has no system frame, so this edge resizes it (none when maximised)
 TAB_ICON = 20  # px; Fluent 2 icon size, as in the Teams app bar
 LOADING_ICON = 48  # px; the app's icon on the screen shown while its page loads
@@ -442,11 +443,8 @@ class MainWindow(QMainWindow):
         self.tray.activated.connect(lambda reason: self._cmd.show_window())
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
-        self._alert = QIcon()
-        self._lit = False
-        self._blink = QTimer(self)
-        self._blink.setInterval(BLINK_MS)
-        self._blink.timeout.connect(self._blink_tray)
+        self._mail = False  # mail arrived since the user last had the window in front
+        self._unread = 0  # Teams' unread number
 
         QShortcut(QKeySequence("Ctrl+Q"), self, self._cmd.quit)
         QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
@@ -808,23 +806,34 @@ class MainWindow(QMainWindow):
         return super().event(e)
 
     def attention(self, service: ServiceId) -> None:
-        """A notification while the window is closed or behind others: the tray icon blinks that app's glyph
-        until the window is activated."""
-        if self.isActiveWindow():
-            return
-        self._alert = icons.alert_icon(service)
-        self._lit = True
-        self.tray.setIcon(self._alert)
-        self._blink.start()
+        """A notification: new mail marks the tray icon until the window is activated."""
+        if service is ServiceId.OUTLOOK and not self.isActiveWindow():
+            self._mail = True
+            self._update_tray()
 
-    def _blink_tray(self) -> None:
-        self._lit = not self._lit
-        self.tray.setIcon(self._alert if self._lit else self.windowIcon())
+    def set_unread(self, count: int) -> None:
+        if count != self._unread:
+            self._unread = count
+            self._update_tray()
+
+    def _update_tray(self) -> None:
+        """Owner's rule (2026-12-24): the tray never blinks, and shows mail and Teams' number only while the window
+        is closed; minimised or behind others, the dock icon does."""
+        closed = not self.isVisible()
+        self.tray.setIcon(icons.tray_icon(self._mail, self._unread) if closed else self.windowIcon())
+
+    def showEvent(self, e: QShowEvent) -> None:
+        super().showEvent(e)
+        self._update_tray()
+
+    def hideEvent(self, e: QHideEvent) -> None:
+        super().hideEvent(e)
+        self._update_tray()
 
     def changeEvent(self, e: QEvent) -> None:
-        if e.type() is QEvent.Type.ActivationChange and self.isActiveWindow() and self._blink.isActive():
-            self._blink.stop()
-            self.tray.setIcon(self.windowIcon())
+        if e.type() is QEvent.Type.ActivationChange and self.isActiveWindow() and self._mail:
+            self._mail = False
+            self._update_tray()
         if e.type() is QEvent.Type.WindowStateChange:
             full = self.isMaximized() or self.isFullScreen()
             m = 0 if full else RESIZE_BORDER

@@ -3,6 +3,15 @@
 All notable changes to M365 Linux. Download packages from
 [GitHub Releases](https://github.com/rootnaut/m365linux/releases).
 
+## Unreleased
+
+### Changed
+- The tray icon no longer blinks. While the window is closed it shows Teams' unread number and a mail mark for new
+  Outlook mail; while the app is minimised, the dock icon shows them.
+
+### Fixed
+- Teams is no longer slowed down while the window is closed or minimised, which could delay calls and notifications.
+
 ## 1.1.3
 
 ### Changed

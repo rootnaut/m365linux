@@ -369,19 +369,32 @@ class TestRedesign:
         w._close.click()  # no tray in the test display: closing quits through the app, as before
         assert [c[0] for c in cmd.calls] == ["quit"]
 
-    def test_notification_blinks_tray_until_window_is_activated(self, qtbot):
+    def test_tray_shows_mail_and_unread_only_while_closed(self, qtbot, monkeypatch):
         from PySide6.QtCore import QEvent
 
+        from m365linux.ui import icons
+
+        drawn = []
+        real = icons.tray_icon
+        monkeypatch.setattr(icons, "tray_icon", lambda *a: drawn.append(a) or real(*a))
         w, _ = self.make(qtbot)
-        w.attention(ServiceId.OUTLOOK)  # window hidden: blink starts with the Outlook glyph
-        assert w._blink.isActive() and w.tray.icon().cacheKey() == w._alert.cacheKey()
-        w._blink_tray()
-        assert not w._lit
+        plain = w.windowIcon().cacheKey()
+        w.show()
+        w.attention(ServiceId.OUTLOOK)  # behind other windows: the dock's job
+        w.set_unread(3)
+        w.showMinimized()
+        assert w.tray.icon().cacheKey() == plain and not drawn
+        w.hide()  # closed to the tray
+        assert drawn[-1] == (True, 3) and w.tray.icon().cacheKey() != plain
+        w.set_unread(0)
+        assert drawn[-1] == (True, 0)
+        w.show()
+        assert w.tray.icon().cacheKey() == plain
         w.isActiveWindow = lambda: True  # no window manager under Xvfb to activate it
         w.changeEvent(QEvent(QEvent.Type.ActivationChange))
-        assert not w._blink.isActive()
-        w.attention(ServiceId.TEAMS)  # in front: nothing to flag
-        assert not w._blink.isActive()
+        w.attention(ServiceId.OUTLOOK)  # in front: nothing to flag
+        w.hide()
+        assert drawn[-1] == (False, 0)
 
     def test_autohide_collapses_reveals_and_alt(self, qtbot):
 

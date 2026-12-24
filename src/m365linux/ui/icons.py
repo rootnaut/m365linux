@@ -6,7 +6,7 @@ from functools import cache
 from importlib import resources
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from m365linux.domain.types import ServiceId
@@ -112,11 +112,15 @@ def logo_icon() -> QIcon:
 _ALERT_COLOR = {ServiceId.TEAMS: "#5B5FC7", ServiceId.OUTLOOK: "#0F6CBD"}
 
 
+def _logo_image(s: int) -> QImage:
+    img = _logo().scaled(s, s, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+
+
 def alert_image(service: ServiceId, s: int, dot: float = 0.6) -> QImage:
     """The logo with the service's glyph on a coloured dot (``dot`` of the width, bottom right), so a Teams alert
     looks unlike an Outlook one."""
-    img = _logo().scaled(s, s, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+    img = _logo_image(s)
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     d = s * dot
@@ -130,9 +134,39 @@ def alert_image(service: ServiceId, s: int, dot: float = 0.6) -> QImage:
     return img
 
 
+def _tray_image(mail: bool, unread: int, s: int) -> QImage:
+    dot = 0.5 if mail and unread else 0.6  # both: half the height each, so they don't overlap
+    img = alert_image(ServiceId.OUTLOOK, s, dot) if mail else _logo_image(s)
+    if unread:
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        d = s * dot
+        circle = QRectF(s - d, 0, d, d)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#C42B1C"))
+        p.drawEllipse(circle)
+        text = str(unread) if unread < 10 else "9+"
+        font = QFont()
+        font.setBold(True)
+        font.setPixelSize(max(1, round(d * (0.8 if len(text) == 1 else 0.6))))
+        p.setFont(font)
+        p.setPen(QColor("#FFFFFF"))
+        p.drawText(circle, Qt.AlignmentFlag.AlignCenter, text)
+        p.end()
+    return img
+
+
+def tray_icon(mail: bool, unread: int) -> QIcon:
+    """The tray while the window is closed: Teams' unread number top right, the Outlook glyph bottom right."""
+    ic = QIcon()
+    for s in (16, 24, 32, 48, 64, 128):
+        ic.addPixmap(QPixmap.fromImage(_tray_image(mail, unread, s)))
+    return ic
+
+
 @cache
 def alert_icon(service: ServiceId) -> QIcon:
-    """The tray's alert: ``alert_image`` at the sizes a tray asks for."""
+    """A pop-up's icon: ``alert_image`` at the sizes a tray asks for."""
     ic = QIcon()
     for s in (16, 24, 32, 48, 64, 128):
         ic.addPixmap(QPixmap.fromImage(alert_image(service, s)))

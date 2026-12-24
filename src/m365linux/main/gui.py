@@ -320,10 +320,15 @@ def build(
     engine.on_page_closing = window.detach_page
     active = Qt.ApplicationState.ApplicationActive
     badge = LauncherBadge(lambda: QGuiApplication.applicationState() == active, snap)
-    engine.on_title = badge.on_title
+
+    def titled(s: ServiceId, title: str) -> None:
+        badge.on_title(s, title)
+        window.set_unread(badge.unread())
+
+    engine.on_title = titled
     dock = DockIcon(lambda s, size: icons.alert_image(s, size, dot=0.45))  # smaller than the tray's: the dock is big
 
-    def alerted(s: ServiceId) -> None:  # tray blinks the glyph, the dock wiggles, until the user is back
+    def alerted(s: ServiceId) -> None:  # the dock wiggles until the user is back
         window.attention(s)
         badge.alert(s)
         # Owner's rule: Teams shows its unread number at the dock icon's top right (the badge above), mail the
@@ -383,7 +388,9 @@ def run(res: guard.BootResult) -> int:  # pragma: no cover - exercised by the sm
     # made typing and scrolling lag. Chromium's driver blocklist still applies (bad drivers stay on CPU).
     # The Snap Store grants no engine sandbox: in the snap, snapd's confinement is the boundary (ADR-0019).
     snap = snap_confined()
-    flags = "--enable-gpu-rasterization" + (" --no-sandbox" if snap else "")
+    # Timers: a closed or minimised window's pages count as hidden, and Chromium slows a hidden page's timers down to
+    # one wake-up a minute after 5 minutes; a call can end before Teams gets to show it.
+    flags = "--enable-gpu-rasterization --disable-background-timer-throttling" + (" --no-sandbox" if snap else "")
     if snap and codec.ready(paths.codec_file):
         os.environ[codec.ENV] = paths.codec_file  # the engine's loader opens Cisco's binary from here
     elif snap:

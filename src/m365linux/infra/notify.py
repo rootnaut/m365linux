@@ -1,8 +1,8 @@
 """MOD-NOTIF — desktop notifications (FN-NOTIF-01, 02); NotifyPort (P-09).
 
 The owner's rule (2026-12-11): only Teams meetings and calls, and Outlook's meeting reminders (2026-12-14), pop up on
-the desktop, and stay until clicked; everything else (chats, mail) plays a sound only. Every notification also blinks
-the tray and wiggles the dock.
+the desktop, and stay until clicked; everything else (chats, mail) plays a sound only. Every notification also
+wiggles the dock; while the window is closed, the tray icon shows mail and Teams' unread number (2026-12-24).
 Pop-ups are sent over the freedesktop D-Bus notification interface (ADR-0008) through GIO (``gio_sender``): PySide6
 can't marshal the ``uint32`` id of a hand-made ``Notify`` call [Verified 2026-11-28: "(sisssasa{sv}i) does
 not match (susssasa{sv}i)"] (D-082), and Qt's tray message is "low" urgency, which GNOME never pops up.
@@ -187,8 +187,12 @@ class LauncherBadge:
         if self._sent is not None and self._sent[1]:
             self._send(self._total(), False)
 
+    def unread(self) -> int:
+        """Teams' number, without the snap's mail."""
+        return sum(self._counts.values())
+
     def _total(self) -> int:
-        return sum(self._counts.values()) + self._mail
+        return self.unread() + self._mail
 
     def _send(self, total: int, urgent: bool) -> None:
         if self._sent == (total, urgent):
